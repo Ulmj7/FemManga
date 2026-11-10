@@ -1,0 +1,72 @@
+{
+  "tool": "built-in image_gen",
+  "useCase": "background-extraction",
+  "transparent_background": true,
+  "nativeSize": {
+    "width": 1599,
+    "height": 984
+  },
+  "cropConvention": "Source pixel LTRB; right and bottom exclusive. Crop bounds include 12px padding around pixels with alpha >8, clamped to the canvas.",
+  "assets": [
+    {
+      "skin": "juvelian-rose-ribbon",
+      "input": "assets/images/reader_comments/juvelian-rose-ribbon.png",
+      "output": "assets/images/reader_comments/home-juvelian-rose-ribbon-overlay.png",
+      "generatedSource": "C:/Users/Dell/.codex/generated_images/01a162b2-34d8-74e0-856f-3fc3e042ea65/exec-82ec7d59-c00e-4aa2-8386-18b26a3461c4.png",
+      "prompt": "Use case: background-extraction. Edit target: the attached Juvelian comment skin. Remove ONLY the entire pink/lilac rounded gradient pill background, including every colored area behind the character, flowers and petals. Output a genuine transparent PNG with the SAME landscape canvas/aspect ratio and composition. Keep the small chibi girl on the left exactly where she is: identical silver-lilac hair, blue-violet eyes, smiling face, pink dress, ribbon, contour, coloring, scale and pose. Keep ALL right-side rose, folded pink ribbon, blue heart charm, two petals and tiny white light dots exactly where they are and the same sizes. Preserve soft object antialiasing; erase the pill cleanly even in the spaces between hair and ribbons. The wide center, areas above and below, and all negative spaces must have zero alpha. Do not crop, zoom, reposition, redraw, add a border, add a background, add text or draw a checkerboard. This is an alpha cutout of existing foreground art, not a redesign.",
+      "chibiLTRB": [
+        34,
+        259,
+        748,
+        806
+      ],
+      "ornamentLTRB": [
+        1204,
+        455,
+        1587,
+        811
+      ],
+      "centerPixelAlpha": 0
+    },
+    {
+      "skin": "max-ruby-sword",
+      "input": "assets/images/reader_comments/max-ruby-sword.png",
+      "output": "assets/images/reader_comments/home-max-ruby-sword-overlay.png",
+      "generatedSource": "C:/Users/Dell/.codex/generated_images/01a162b2-34d8-74e0-856f-3fc3e042ea65/exec-c5839f84-26f0-415a-b21d-c373885deaf3.png",
+      "prompt": "Use case: background-extraction. Edit target: the attached Max comment skin. Remove ONLY the entire burgundy-purple rounded gradient pill background, including every colored area behind the character, sword and crystals. Output a genuine transparent PNG with the SAME landscape canvas/aspect ratio and composition. Keep the chibi boy on the left exactly where he is: identical short black hair, red eyes, smiling face, cheek resting on hand, black coat, white collar and burgundy ribbon, contour, coloring, scale and pose. Keep ALL right-side silver sword, burgundy tied ribbon, ruby heart gem, floating red crystal shards and tiny white star glints exactly where they are and the same sizes. Preserve soft object antialiasing; erase the pill cleanly even in spaces between hair and ribbon. The wide center, areas above and below, and all negative spaces must have zero alpha. Do not crop, zoom, reposition, redraw, add a border, add a background, add text or draw a checkerboard. This is an alpha cutout of existing foreground art, not a redesign.",
+      "chibiLTRB": [
+        30,
+        252,
+        613,
+        797
+      ],
+      "ornamentLTRB": [
+        1270,
+        466,
+        1588,
+        800
+      ],
+      "centerPixelAlpha": 0
+    },
+    {
+      "skin": "regis-songbird",
+      "input": "assets/images/reader_comments/regis-songbird.png",
+      "output": "assets/images/reader_comments/home-regis-songbird-overlay.png",
+      "generatedSource": "C:/Users/Dell/.codex/generated_images/01a162b2-34d8-74e0-856f-3fc3e042ea65/exec-f3e59ed6-88d3-4193-ab23-8e8d16409fe6.png",
+      "prompt": "Use case: background-extraction. Edit target: the attached Regis comment skin. Remove ONLY the entire aqua-to-steel-blue rounded gradient pill background, including every colored area behind the character, bird, rose and feathers. Output a genuine transparent PNG with the SAME landscape canvas/aspect ratio and composition. Keep the chibi man on the left exactly where he is: identical short silver-white hair, blue eyes, smiling face, cheek resting on hand, navy coat, white collar and blue flower brooch, contour, coloring, scale and pose. Keep ALL right-side small white-blue songbird, white rose, blue folded ribbon, two floating white feathers and tiny white star glints exactly where they are and the same sizes. Preserve soft object antialiasing; erase the pill cleanly even in spaces between hair and ribbon. The wide center, areas above and below, and all negative spaces must have zero alpha. Do not crop, zoom, reposition, redraw, add a border, add a background, add text or draw a checkerboard. This is an alpha cutout of existing foreground art, not a redesign.",
+      "chibiLTRB": [
+        27,
+        244,
+        624,
+        801
+      ],
+      "ornamentLTRB": [
+        1252,
+        459,
+        1599,
+        803
+      ],
+      "centerPixelAlpha": 0
+    }
+  ]
+}

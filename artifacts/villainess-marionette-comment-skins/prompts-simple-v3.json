@@ -1,0 +1,21 @@
+{
+  "generator": "built-in image_gen",
+  "transparent_background": true,
+  "assets": [
+    {
+      "asset": "01-kayena-simple-v3.png",
+      "edit_target": "01-kayena-simple-v2.png",
+      "prompt": "Precise local edit of Image1, the approved Kayena simple-v2 transparent PNG comment skin. Preserve the entire LEFT character exactly: same face, blue eyes, golden hair, blue hair bow, white/peach clothing, size, position, expression, line art. Preserve the borderless peach-pink pill, its gradient and blank central text field. Keep original canvas aspect ratio and transparent exterior. ONLY improve decorations in the RIGHTMOST20% of canvas, x80%-100%: replace the existing single flower with a compact cute cluster consisting of one small folded pink ribbon partly behind one five-petal sakura flower, two tiny drifting petals, and exactly two soft small glowing cream dots. Image2 is ONLY a decoration-style reference: its folded ribbon/flower/dots should inspire simple clean sticker shapes, not elaborate ornament. Keep new cluster inside canvas, unclipped, modest in scale; no decorations left of x80%. Retain ample empty comment field. NO gold frame, no outside border, no jewelry, no filigree, no heavy ornamental details. No text or watermarks. True transparent PNG alpha outside pill and character; do not draw checkerboard. Output one edited asset, not a comparison or mockup."
+    },
+    {
+      "asset": "02-raphael-simple-v3.png",
+      "edit_target": "02-raphael-simple-v2.png",
+      "prompt": "Precise local edit of Image1, the approved Raphael simple-v2 transparent PNG comment skin. KEEP the left character unchanged: same face and red eyes, black hair, white collar with blue ribbon, navy coat, pose, scale, position, expression and clean simple cel-shading. Keep blue-violet borderless rounded pill and existing blank central comment field, canvas aspect and transparent outside. ONLY revise the RIGHTMOST20% x80%-100%: refine the existing small angled silver sword with a clean thin dark contour, a pale icy-blue handle and guard, two simple wrap marks, and a short pale-blue tassel attached near the hilt. Add exactly TWO small four-point white/light-blue star sparkles beside sword. Image2 is ONLY a reference for compact sword-and-tassel arrangement and tiny charming sticker accents; do not copy its character or gold accents. Make all decorations fit inside canvas, no clipping, preserve empty middle. Restrained cute 2D drawing, no extra objects. NO text, no gold trim, no frame, no border around pill, no gemstones, no fancy metal rendering, no ornate flourishes, no background or checkerboard. True transparent PNG. One edited asset only."
+    },
+    {
+      "asset": "03-rezef-simple-v3.png",
+      "edit_target": "03-rezef-simple-v2.png",
+      "prompt": "Precise local edit of the attached approved Rezef simple-v2 transparent PNG manga comment skin. Preserve LEFT character exactly: same short blonde hair, blue eyes, face, expression, plain red jacket and white collar, size and position. Preserve dusty red-to-plum borderless rounded pill and its clean blank central text area; same canvas proportions and true transparent exterior. ONLY improve decorations in RIGHTMOST20% of canvas, x80%-100%: replace the existing plain red bow with a small cute layered pink-red ribbon bow with double folded loops, short tidy ribbon tails and a tiny pale pink HEART at its center. Add exactly TWO tiny floating pink hearts and ONE faint small four-point cream sparkle near bow, all confined to that rightmost20%. Everything must fit inside canvas with enough clearance at right and bottom so no tails are cut off. Simple clean outlines and two-tone cel shading consistent with current sticker; no extra frills. NO gold frame or border, no crown, no filigree, no pearls or chain, no scene, no text, no words or watermark, no checkerboard drawn. Keep central text field completely empty and keep character unchanged. One edited PNG asset, no comparison panels."
+    }
+  ]
+}

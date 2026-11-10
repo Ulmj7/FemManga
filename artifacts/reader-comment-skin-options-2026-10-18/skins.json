@@ -1,0 +1,62 @@
+[
+  {
+    "file": "01-neko-chibi.png",
+    "label": "Cat-eared chibi",
+    "description": "Blue and lavender, with paw prints",
+    "catalogue_id": 66,
+    "catalogue_title": "小七",
+    "source_url": "https://f2.kkmh.com/image/200211/IABLjhsiI.png",
+    "width": 250,
+    "height": 154,
+    "stretch_column": 155,
+    "font_colour": "#FFFFFF"
+  },
+  {
+    "file": "02-sakura-girl.png",
+    "label": "Sakura girl",
+    "description": "Warm peach and pink, with cherry blossoms",
+    "catalogue_id": 42,
+    "catalogue_title": "咕啾",
+    "source_url": "https://f2.kkmh.com/image/190808/Fp1uEqVu9.png",
+    "width": 250,
+    "height": 154,
+    "stretch_column": 155,
+    "font_colour": "#FFFFFF"
+  },
+  {
+    "file": "03-sword-boy.png",
+    "label": "Chibi swordsman",
+    "description": "Blue and violet, with a sword",
+    "catalogue_id": 41,
+    "catalogue_title": "莲莲",
+    "source_url": "https://f2.kkmh.com/image/190808/aCZmMfBk3.png",
+    "width": 250,
+    "height": 154,
+    "stretch_column": 155,
+    "font_colour": "#FFFFFF"
+  },
+  {
+    "file": "04-little-demon.png",
+    "label": "Little demon girl",
+    "description": "Pink and purple, with horns and a spirit flame",
+    "catalogue_id": 40,
+    "catalogue_title": "倪克斯",
+    "source_url": "https://f2.kkmh.com/image/190722/BR5ZauL6X.png",
+    "width": 250,
+    "height": 154,
+    "stretch_column": 160,
+    "font_colour": "#FFFFFF"
+  },
+  {
+    "file": "05-peach-chibi.png",
+    "label": "Peach chibi",
+    "description": "Soft peach and coral, with flower accents",
+    "catalogue_id": 58,
+    "catalogue_title": "雯雯",
+    "source_url": "https://f2.kkmh.com/image/200211/8fLKU75kM.png",
+    "width": 250,
+    "height": 154,
+    "stretch_column": 155,
+    "font_colour": "#FFFFFF"
+  }
+]

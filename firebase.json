@@ -1,0 +1,37 @@
+{
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "dollsmanga-dev",
+          "appId": "1:144824369623:android:79206dd99448a016244b92",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "dollsmanga-dev",
+          "configurations": {
+            "android": "1:144824369623:android:79206dd99448a016244b92",
+            "ios": "1:144824369623:ios:1ae1e8f79bba7b60244b92",
+            "web": "1:144824369623:web:87e783ab32a2386a244b92"
+          }
+        }
+      }
+    }
+  },
+  "hosting": {
+    "public": "build/web",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "rewrites": [
+      {
+        "source": "**",
+        "destination": "/index.html"
+      }
+    ]
+  }
+}

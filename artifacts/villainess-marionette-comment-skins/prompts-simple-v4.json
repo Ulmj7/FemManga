@@ -1,0 +1,21 @@
+{
+  "generator": "built-in image_gen",
+  "transparent_background": true,
+  "assets": [
+    {
+      "asset": "01-kayena-simple-v4.png",
+      "edit_target": "01-kayena-simple-v3.png",
+      "prompt": "Precise size-only edit of this approved Kayena simple-v3 transparent PNG comment skin. Reduce ONLY the entire LEFT chibi girl uniformly to 85% of her current width AND height, preserving her face, expression, blue eyes, hair shape, blue bow, white-peach outfit, pose, line quality and colors. Anchor the scaled girl's bottom-left to the SAME original bottom-left location (approximately x60,y815 on the1599x984 canvas), so her right edge retreats from around x800 to around x690 and her top moves from y155 to about y255. Restore/reveal the smooth peach-pink pill underneath the area the larger figure occupied. DO NOT shrink the pill or canvas. Keep pill dimensions, gradient, RIGHT sakura/ribbon/two petals/two light dots and their exact positions/sizes unchanged. Keep the extra open central comment space blank. Preserve original canvas aspect ratio and genuine transparent alpha outside silhouette. No new decoration, no gold border, no text or watermark. Output one edited PNG asset only. The only intentional change is the character being modestly15% smaller."
+    },
+    {
+      "asset": "02-raphael-simple-v4.png",
+      "edit_target": "02-raphael-simple-v3.png",
+      "prompt": "Precise size-only edit of approved Raphael simple-v3 comment skin. Image1 is EDIT TARGET, image2 is the just-approved smaller Kayena companion for character-to-pill size reference only. Reduce ONLY Raphael's left chibi character to approximately85% current linear size, preserving same face, red eyes, black hair, expression, navy coat, pale-blue neck ribbon, pose and clean linework. Anchor him at bottom-left of pill; top and right edges retreat, revealing original smooth gradient beneath. Aim for his figure to occupy only about34%-38% of total canvas width, matching companion smaller Kayena visually. DO NOT scale down whole image or pill. Preserve original canvas aspect ratio, blue-violet gradient pill dimensions and the RIGHT sword/tassel/two white star effects exactly as they are. Center text field stays empty. Genuine transparent alpha outside shape. No new objects or labels, no text, no border, no gold frame, no scene. Output one edited Raphael PNG, not the girl, no comparison."
+    },
+    {
+      "asset": "03-rezef-simple-v4.png",
+      "edit_target": "03-rezef-simple-v3.png",
+      "prompt": "Precise character-size-only edit. Image1 is approved Rezef simple-v3 PNG EDIT TARGET. Image2 is smaller Raphael companion for size reference only. Uniformly shrink ONLY the left blond Rezef chibi to approximately85% current linear dimensions, keeping same face, blue eyes, blonde hairstyle, red jacket/white collar, expression and simple linework. Anchor bottom-left at original left/bottom position of pill; shrink inward so figure occupies roughly34%-38% of full canvas width, matching companion's modest smaller character scale. Reveal existing smooth plum/red gradient underneath vacated area. KEEP entire pill background dimensions, gradient, original canvas aspect ratio, and RIGHT double-loop heart-centered bow, two small hearts and one sparkle at same size/position. Do NOT shrink canvas or all artwork. Central comment field stays clean/empty. No new ornaments, text, gold frame, border or watermark. Preserve real transparent alpha exterior and no clipped shapes. Output one edited Rezef PNG, not black-haired character."
+    }
+  ]
+}

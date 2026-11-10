@@ -1,0 +1,106 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# The .vscode folder contains launch configuration and tasks you configure in
+# VS Code which you may wish to be included in version control, so this line
+# is commented out by default.
+#.vscode/
+
+# Flutter/Dart/Pub related
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+/coverage/
+
+# Symbolication related
+app.*.symbols
+
+# Obfuscation related
+app.*.map.json
+
+# Android Studio will place build artifacts here
+/android/app/debug
+/android/app/profile
+/android/app/release
+
+# Widget Preview related
+.widget_preview/
+
+*.jks
+*.keystore
+android/key.properties
+android/app/staging-keystore.jks
+staging-keystore.base64
+
+# Firebase local cache
+.firebase/
+
+# Gradle generated reports
+android/build/reports/
+
+# Local AI/dev tool files
+.agents/
+.claude/
+graphify-out/
+skills-lock.json
+
+# Secrets
+*.jks
+*.keystore
+android/key.properties
+android/app/staging-keystore.jks
+service-account.json
+*service-account*.json
+firebase-service-account.json
+
+
+# Local tooling and scaffolding stay out of the repo.
+# Anchored to the repo root so lib/app/ and friends are never caught.
+/CLAUDE.md
+/.gitattributes
+/.ast-graph/
+/app/
+/imgs/
+/gradle/
+/.gradle/
+/gradlew
+/gradlew.bat
+/build.gradle.kts
+/settings.gradle.kts
+/gradle.properties
+/local.properties
+*.sync-conflict-*
+
+# Local reference photos and screenshots; runtime artwork belongs in assets/.
+/*.png
+/*.jpg
+/*.jpeg
+/*.webp
+/*.avif
+/*.gif
+
+# Local reference images, scratch output and golden-test failure artifacts
+/Images/
+/tmp/
+/test/failures/

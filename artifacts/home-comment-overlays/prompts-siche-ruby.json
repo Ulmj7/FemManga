@@ -1,0 +1,74 @@
+{
+  "mode": "built-in-imagegen",
+  "useCase": "background-extraction",
+  "transparentBackground": true,
+  "cropFormat": "left, top, right, bottom in native pixels, with transparent edge padding",
+  "assets": [
+    {
+      "source": "assets/images/reader_comments/siche-crystal-slipper.png",
+      "output": "assets/images/reader_comments/home-siche-crystal-slipper-overlay.png",
+      "generatedSource": "C:/Users/Dell/.codex/generated_images/01a162b1-abe5-7b52-ad6c-8b5e842a8625/exec-7243997d-856e-4eb9-90f6-19263d2cfebd.png",
+      "size": [
+        1598,
+        984
+      ],
+      "characterCrop": [
+        36,
+        268,
+        768,
+        808
+      ],
+      "decorationCrop": [
+        1239,
+        380,
+        1583,
+        812
+      ],
+      "prompt": "Use case: background-extraction. Asset type: transparent sprite overlay for a mobile manga comment card. Image 1 is the edit target. Remove ONLY the entire blue/cyan rounded gradient pill background, its outline and colored edge fringe. Preserve the existing cute dark brown long-haired red-eyed chibi girl resting her cheek on her hand at the left, including face, hair, black dress, blue ribbon, exact size/pose/placement and illustration style. Preserve ALL right-side decorations: blue glass slipper, pale blue bow, floating crystal shards and white star glints at their existing size and positions. Keep same wide canvas ratio and original placement; do not recenter, resize, move or combine the two groups. The center and ALL empty space around and between the artwork must have genuine transparent alpha, with no blue fill, no pill, no rectangle, no checkerboard drawing, no new objects or text. Preserve translucent crystals and clean anti-aliased edges. Output transparent PNG."
+    },
+    {
+      "source": "assets/images/reader_comments/siche-mint-butterfly.png",
+      "output": "assets/images/reader_comments/home-siche-mint-butterfly-overlay.png",
+      "generatedSource": "C:/Users/Dell/.codex/generated_images/01a162b1-abe5-7b52-ad6c-8b5e842a8625/exec-0ad3dccc-c2ef-4d6e-aa0b-bb34782edef6.png",
+      "size": [
+        1599,
+        984
+      ],
+      "characterCrop": [
+        52,
+        280,
+        740,
+        792
+      ],
+      "decorationCrop": [
+        1212,
+        404,
+        1572,
+        780
+      ],
+      "prompt": "Use case: background-extraction. Asset type: transparent sprite overlay for a mobile manga comment card. Image 1 is the edit target. Remove ONLY the entire lavender-to-mint rounded gradient pill background, outline and colored edge fringe. Preserve the existing cute dark brown long-haired red-eyed chibi girl with clasped hands at the left, including face, hair, black dress, mint ribbon, exact size/pose/placement and illustration style. Preserve ALL right-side decorations: faceted mint/lavender glass butterfly, lavender crescent moon, crystal shards, little purple bow and white star glints at their existing size and positions. Keep same wide canvas ratio and original placement; do not recenter, resize, move or combine the two groups. The center and ALL empty space around and between the artwork must have genuine transparent alpha, with no colored fill, no pill, no rectangle, no checkerboard drawing, no new objects or text. Preserve translucent crystals and clean anti-aliased edges. Output transparent PNG."
+    },
+    {
+      "source": "assets/images/reader_comments/ruby-bellflower.png",
+      "output": "assets/images/reader_comments/home-ruby-bellflower-overlay.png",
+      "generatedSource": "C:/Users/Dell/.codex/generated_images/01a162b1-abe5-7b52-ad6c-8b5e842a8625/exec-b034216f-6158-4679-9988-585a3f15b3a7.png",
+      "size": [
+        1599,
+        984
+      ],
+      "characterCrop": [
+        44,
+        268,
+        680,
+        804
+      ],
+      "decorationCrop": [
+        1272,
+        404,
+        1576,
+        800
+      ],
+      "prompt": "Use case: background-extraction. Asset type: transparent sprite overlay for a mobile manga comment card. Image 1 is the edit target. Remove ONLY the entire powder-blue-to-lavender rounded gradient pill background, outline and colored edge fringe. Preserve the existing cute golden-blonde long-haired blue-eyed chibi girl resting cheek on hand at the left, including face, hair, pale blue dress, lavender ribbons, exact size/pose/placement and illustration style. Preserve ALL right-side decorations: two pale blue bellflowers with green stems/leaves, folded lavender ribbon bow, three floating pale blue petals and two soft warm glowing dots at their existing size and positions. Keep same wide canvas ratio and original placement; do not recenter, resize, move or combine the two groups. The center and ALL empty space around and between the artwork must have genuine transparent alpha, with no colored fill, no pill, no rectangle, no checkerboard drawing, no new objects or text. Preserve flower details and clean anti-aliased edges. Output transparent PNG."
+    }
+  ]
+}

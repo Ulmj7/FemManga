@@ -1,0 +1,18 @@
+{
+  "generator": "built-in image_gen",
+  "transparent_background": true,
+  "assets": [
+    {
+      "asset": "home-kayena-simple-v4-overlay.png",
+      "source": "kayena-simple-v4.png",
+      "generated": "exec-481a4c75-3810-415e-96c1-4f529f65a429.png",
+      "prompt": "Use case: background-extraction. Edit target: approved Kayena simple-v4 comment skin PNG. Remove ONLY the entire peach/pink gradient rounded pill background, including all colored background between or behind the objects. Keep the blonde blue-eyed chibi girl with blue hair bow and white-peach outfit on the LEFT, and the pink sakura, folded ribbon, two petals and two soft light dots on the RIGHT. Preserve their original appearance, scale, placement, colors, outline and proportions. Retain the original wide canvas aspect ratio and empty gap between left and right objects. Make every removed-background pixel genuinely transparent alpha, including areas behind hair gaps and around the ornaments. Do not redraw a new bubble, do not leave pink/white rectangles or halos, do not add text, watermark, checkerboard or new decoration. Output one transparent overlay PNG containing ONLY the separated original chibi and right ornament cluster, at their original positions."
+    },
+    {
+      "asset": "home-raphael-simple-v4-overlay.png",
+      "source": "raphael-simple-v4.png",
+      "generated": "exec-5b049171-ca05-4154-a4ee-e9946fe91b14.png",
+      "prompt": "Use case: background-extraction. Edit target: approved Raphael simple-v4 reader comment skin. Erase ONLY the entire blue-violet rounded gradient pill background. Preserve exactly the LEFT black-haired red-eyed chibi boy in navy coat and pale-blue neck ribbon, and the RIGHT small silver sword with pale-blue handle, short white tassel and two white star glints. Keep original colors, proportions, expression, pose, linework, original object scale and placement on the same wide transparent canvas. Every pixel between and behind the separated foreground objects must become actual alpha transparency: no blue rectangle or purple wash behind the sword or hair. Keep white clothing, white sword highlights, tassel and stars opaque; do not mistake those for background. Do not add objects, labels, watermark, frames, new glow or checkerboard. Output one transparent overlay PNG containing only the original chibi and right ornament cluster at their original positions."
+    }
+  ]
+}

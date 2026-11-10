@@ -1,0 +1,295 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/catalog.dart';
+import '../../../core/network/api_failure.dart';
+import '../application/account_controller.dart';
+import '../application/bookmarks_controller.dart';
+import '../domain/account_profile.dart';
+
+import 'package:go_router/go_router.dart';
+
+import '../../home/home_routes.dart';
+import '../../manga_detail/manga_detail_routes.dart';
+
+class AccountDetailsPanel extends ConsumerWidget {
+  const AccountDetailsPanel({
+    super.key,
+    this.showAgeControls = true,
+    this.ownerId,
+  });
+  final bool showAgeControls;
+  final String? ownerId;
+  Future<void> _age(
+    BuildContext context,
+    AccountController account,
+    bool confirmed,
+  ) async {
+    final owner = account.userId, epoch = account.epoch;
+    final consent = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(
+          confirmed ? '18+ насны баталгаажуулалт' : 'Баталгаажуулалт цуцлах',
+        ),
+        content: Text(
+          confirmed
+              ? 'Та 18 нас хүрсэн гэдгээ баталж байна уу?'
+              : 'Насны баталгаажуулалтаа цуцлах уу?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Болих'),
+          ),
+          FilledButton(
+            key: const ValueKey('account-age-consent'),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(confirmed ? 'Би 18 нас хүрсэн' : 'Цуцлах'),
+          ),
+        ],
+      ),
+    );
+    if (consent != true ||
+        !context.mounted ||
+        owner == null ||
+        account.userId != owner ||
+        account.epoch != epoch) {
+      return;
+    }
+    try {
+      final recorded = await account.setAgeConfirmed(
+        confirmed,
+        consent: confirmed,
+      );
+      if (confirmed && !recorded && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Насны баталгаажуулалт хадгалагдаагүй байна. Дахин оролдоно уу.',
+            ),
+          ),
+        );
+      }
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(ApiFailure.from(error).message)));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final account = ref.watch(accountControllerProvider);
+    if (account == null) {
+      return const SizedBox.shrink();
+    }
+    return ListenableBuilder(
+      listenable: account,
+      builder: (context, _) {
+        if (account.userId == null ||
+            (ownerId != null && ownerId != account.userId)) {
+          return const SizedBox.shrink();
+        }
+        final data = account.data;
+        return Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Бүртгэлийн мэдээлэл',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              if (account.isMock)
+                const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: Text(
+                    'Жишээ өгөгдөл · өөрчлөлтүүд серверт илгээгдэхгүй.',
+                  ),
+                ),
+              if (account.loading) const LinearProgressIndicator(),
+              if (account.error != null) ...[
+                Text(account.error!),
+                OutlinedButton(
+                  onPressed: account.load,
+                  child: const Text('Дахин ачаалах'),
+                ),
+              ],
+              if (data != null) ...[
+                Wrap(
+                  spacing: 20,
+                  runSpacing: 8,
+                  children: [
+                    Text('Оноо: ${data.points?.toString() ?? '—'}'),
+                    Text('Түвшин: ${data.level?.toString() ?? '—'}'),
+                    Text('Байр: ${data.rank?.toString() ?? '—'}'),
+                  ],
+                ),
+                if (data.premiumUntil != null)
+                  Text(
+                    'Premium хүртэл: ${data.premiumUntil!.toLocal().toString().split(' ').first}',
+                  ),
+                if (data.premiumDaysLeft != null)
+                  Text('Premium үлдсэн хоног: ${data.premiumDaysLeft}'),
+                if (showAgeControls)
+                  SwitchListTile(
+                    key: const ValueKey('account-age-switch'),
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('18+ насны баталгаажуулалт'),
+                    subtitle: Text(
+                      data.ageConfirmedAt == null
+                          ? 'Баталгаажаагүй'
+                          : 'Баталгаажсан',
+                    ),
+                    value: data.ageConfirmedAt != null,
+                    onChanged: account.busy
+                        ? null
+                        : (value) => _age(context, account, value),
+                  ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class AccountBookmarksPanel extends ConsumerWidget {
+  const AccountBookmarksPanel({super.key, this.expanded = false, this.ownerId});
+  final bool expanded;
+  final String? ownerId;
+  void _all(BuildContext context) => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (context) => SafeArea(
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * .78,
+        child: const SingleChildScrollView(
+          child: AccountBookmarksPanel(expanded: true),
+        ),
+      ),
+    ),
+  );
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final bookmarks = ref.watch(bookmarksControllerProvider);
+    if (bookmarks == null) {
+      return const SizedBox.shrink();
+    }
+    final catalog = ref.watch(catalogProvider);
+    return ListenableBuilder(
+      listenable: bookmarks,
+      builder: (context, _) {
+        if (bookmarks.userId == null ||
+            (ownerId != null && ownerId != bookmarks.userId)) {
+          return const SizedBox.shrink();
+        }
+        final items = bookmarks.items;
+        return Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Хадгалсан манга',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              if (bookmarks.syncing) const LinearProgressIndicator(),
+              if (bookmarks.pendingCount > 0)
+                Text('Синк хүлээгдэж байна: ${bookmarks.pendingCount}'),
+              if (bookmarks.error != null) Text(bookmarks.error!),
+              if (bookmarks.error != null ||
+                  bookmarks.pendingCount > 0 ||
+                  !bookmarks.loaded)
+                OutlinedButton(
+                  onPressed: bookmarks.syncing
+                      ? null
+                      : () async {
+                          try {
+                            await bookmarks.synchronize();
+                          } catch (_) {}
+                        },
+                  child: const Text('Дахин синк хийх'),
+                ),
+              if (bookmarks.loaded && items.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: Text('Хадгалсан манга алга.'),
+                ),
+              for (final item in expanded ? items : items.take(6))
+                ListTile(
+                  key: ValueKey('account-bookmark-${item.seriesId}'),
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    item.title ?? catalog.find(item.seriesId)?.title ?? 'Манга',
+                  ),
+                  onTap: () => context.push(
+                    MangaDetailRoutes.location(HomeRoutes.home, item.seriesId),
+                  ),
+                  trailing: IconButton(
+                    tooltip: 'Хадгалснаас хасах',
+                    icon: const Icon(Icons.bookmark_remove_outlined),
+                    onPressed: () async {
+                      try {
+                        await bookmarks.setSaved(item.seriesId, false);
+                      } catch (e) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(ApiFailure.from(e).message)),
+                          );
+                        }
+                      }
+                    },
+                  ),
+                ),
+              if (!expanded && items.length > 6)
+                TextButton(
+                  onPressed: () => _all(context),
+                  child: const Text('Бүгдийг харах'),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class AccountHistoryPanel extends ConsumerWidget {
+  const AccountHistoryPanel({super.key, this.ownerId});
+  final String? ownerId;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final data = ref.watch(accountSnapshotProvider);
+    if (ownerId != null && data?.identity.id != ownerId) {
+      return const SizedBox.shrink();
+    }
+    final items = data?.historyPreview ?? const <AccountHistoryPreview>[];
+    if (items.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Сүүлд уншсан', style: Theme.of(context).textTheme.titleMedium),
+          for (final item in items)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(item.title ?? 'Манга'),
+              subtitle: item.number == null
+                  ? null
+                  : Text('Бүлэг ${chapterNumberLabel(item.number!)}'),
+              onTap: () => context.push(
+                MangaDetailRoutes.location(HomeRoutes.home, item.seriesId),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}

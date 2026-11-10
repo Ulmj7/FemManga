@@ -1,0 +1,5 @@
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path d="M12 2.75l2.564 5.197 5.736.834-4.15 4.045.979 5.713L12 15.842 6.871 18.54l.979-5.713L3.7 8.781l5.736-.834L12 2.75z" fill="url(#points-grad)"/>
+<path d="M12 5.45l1.59 3.223a1 1 0 0 0 .753.547l3.558.517-2.574 2.509a1 1 0 0 0-.288.884l.608 3.543-3.182-1.673a1 1 0 0 0-.93 0l-3.182 1.673.608-3.543a1 1 0 0 0-.288-.884L6.1 9.737l3.558-.517a1 1 0 0 0 .753-.547L12 5.45z" fill="white" fill-opacity=".22"/>
+<defs><linearGradient id="points-grad" x1="12" y1="21" x2="12" y2="2" gradientUnits="userSpaceOnUse"><stop stop-color="#D97706"/><stop offset=".5" stop-color="#FCDC51"/><stop offset="1" stop-color="#FDE68A"/></linearGradient></defs>
+</svg>
