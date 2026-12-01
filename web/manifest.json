@@ -1,11 +1,11 @@
 {
-    "name": "Doll's Manga Dev",
-    "short_name": "Doll's Manga Dev",
+    "name": "FemManga",
+    "short_name": "FemManga",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "Doll's Manga staging application",
+    "description": "FemManga staging application",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

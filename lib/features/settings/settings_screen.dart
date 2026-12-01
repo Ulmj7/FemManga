@@ -114,7 +114,7 @@ class SettingsScreen extends ConsumerWidget {
               future: PackageInfo.fromPlatform(),
               builder: (context, snapshot) => ListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Doll’s Manga'),
+                title: const Text('FemManga'),
                 subtitle: Text(
                   snapshot.hasData
                       ? '${snapshot.data!.version} (${snapshot.data!.buildNumber}) · UI prototype'

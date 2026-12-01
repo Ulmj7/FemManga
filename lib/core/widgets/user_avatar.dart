@@ -29,25 +29,15 @@ class UserAvatar extends StatelessWidget {
       clipBehavior: Clip.none,
       children: [
         ClipOval(
-          child: Image(
-            image: _provider(assetPath),
-            width: size,
-            height: size,
-            fit: BoxFit.cover,
-            errorBuilder: (_, _, _) => ColoredBox(
-              color: AppColors.raised,
-              child: Center(
-                child: Text(
-                  fallbackLabel.isEmpty ? '?' : fallbackLabel.characters.first,
-                  style: TextStyle(
-                    color: AppColors.gold,
-                    fontSize: size * 0.4,
-                    fontWeight: FontWeight.bold,
-                  ),
+          child: assetPath.isEmpty
+              ? _fallback()
+              : Image(
+                  image: _provider(assetPath),
+                  width: size,
+                  height: size,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => _fallback(),
                 ),
-              ),
-            ),
-          ),
         ),
         if (isOnline)
           Positioned(
@@ -67,6 +57,20 @@ class UserAvatar extends StatelessWidget {
             ),
           ),
       ],
+    ),
+  );
+
+  Widget _fallback() => ColoredBox(
+    color: AppColors.raised,
+    child: Center(
+      child: Text(
+        fallbackLabel.isEmpty ? '?' : fallbackLabel.characters.first,
+        style: TextStyle(
+          color: AppColors.gold,
+          fontSize: size * 0.4,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
     ),
   );
 

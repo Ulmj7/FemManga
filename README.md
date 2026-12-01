@@ -1,6 +1,6 @@
-# Doll's Manga Mobile
+# FemManga
 
-Flutter-д суурилсан **Doll's Manga Mobile** клиент аппликейшн.
+Flutter-д суурилсан **FemManga** клиент аппликейшн.
 
 Энэхүү repository нь зөвхөн **mobile frontend** агуулна. Backend, database болон бусад server-side service нь одоо байгаа Doll's Manga Express API-г ашиглана.
 
