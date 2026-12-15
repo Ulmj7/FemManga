@@ -70,21 +70,8 @@ void main() {
   }
 
   int active(WidgetTester tester) => int.parse(
-    tester
-        .widgetList<TheaterPosterCard>(find.byType(TheaterPosterCard))
-        .singleWhere((card) => card.active)
-        .item
-        .id,
+    tester.widget<TheaterPosterCard>(find.byType(TheaterPosterCard)).item.id,
   );
-
-  test('circular offsets cover small counts and wrap', () {
-    expect([for (var i = 0; i < 2; i++) circularOffset(i, 1, 2)], [-1, 0]);
-    expect(
-      [for (var i = 0; i < 5; i++) circularOffset(i, 0, 5)],
-      [0, 1, 2, -2, -1],
-    );
-    expect(circularOffset(0, 4, 5), 1);
-  });
 
   testWidgets('empty stage collapses, single item has no navigation', (
     tester,
@@ -97,17 +84,16 @@ void main() {
     expect(active(tester), 0);
   });
 
-  testWidgets('side tap selects and center tap opens the selected manga', (
+  testWidgets('next selects and tapping the screen opens the featured manga', (
     tester,
   ) async {
     String? selected;
     await mount(tester, selected: (item) => selected = item.id);
-    // Tap the visible right card, outside the central card and curtain.
-    await tester.tapAt(const Offset(325, 205));
+    await tester.tap(find.byTooltip('Дараагийн гаргалт'));
     await tester.pump();
     expect(active(tester), 1);
     expect(selected, isNull);
-    await tester.tapAt(const Offset(195, 205));
+    await tester.tap(find.byKey(const ValueKey('poster-1')));
     expect(selected, '1');
   });
 
@@ -172,7 +158,7 @@ void main() {
     expect(active(tester), 0);
   });
 
-  testWidgets('two items stay separate and support repeated switching', (
+  testWidgets('two features switch repeatedly on one cinema screen', (
     tester,
   ) async {
     await mount(tester, count: 2);
@@ -180,7 +166,7 @@ void main() {
       await tester.tap(find.byKey(ValueKey('indicator-$index')));
       await tester.pump();
       expect(active(tester), index);
-      expect(find.byType(TheaterPosterCard), findsNWidgets(2));
+      expect(find.byType(TheaterPosterCard), findsOneWidget);
     }
   });
 

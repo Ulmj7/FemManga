@@ -71,14 +71,14 @@ class HomeHeader extends StatelessWidget {
             children: [
               Expanded(
                 child: Semantics(
-                  label: 'FemManga',
+                  label: 'Novelle',
                   header: true,
                   child: const ExcludeSemantics(
                     child: Text.rich(
                       TextSpan(
                         children: [
                           TextSpan(
-                            text: 'Fem',
+                            text: 'Nov',
                             style: TextStyle(
                               fontSize: 23,
                               fontStyle: FontStyle.italic,
@@ -88,7 +88,7 @@ class HomeHeader extends StatelessWidget {
                             ),
                           ),
                           TextSpan(
-                            text: 'Manga',
+                            text: 'elle',
                             style: TextStyle(
                               fontSize: 10,
                               letterSpacing: 3,

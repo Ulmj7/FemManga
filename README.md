@@ -1,6 +1,6 @@
-# FemManga
+# Novelle
 
-Flutter-д суурилсан **FemManga** клиент аппликейшн.
+Flutter-д суурилсан **Novelle** клиент аппликейшн.
 
 Энэхүү repository нь зөвхөн **mobile frontend** агуулна. Backend, database болон бусад server-side service нь одоо байгаа Doll's Manga Express API-г ашиглана.
 
@@ -53,8 +53,8 @@ No issues found!
 Repository clone хийх:
 
 ```bash
-git clone https://github.com/dollsmanga0921-prog/DollsmangaMobileApp.git
-cd DollsmangaMobileApp
+git clone https://github.com/Ulmj7/FemManga.git rosellemanhwa
+cd rosellemanhwa
 ```
 
 Dependency татах:

@@ -317,7 +317,7 @@ void homeCatalogNavigationTests() {
   );
 
   testWidgets(
-    'theater retains the manga identity when reordered during movement',
+    'cinema retains the featured manga when its catalog order changes',
     (tester) async {
       var items = [
         for (final manga in catalog.manga.take(10))
@@ -347,7 +347,7 @@ void homeCatalogNavigationTests() {
       );
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Дараагийн гаргалт'));
-      await tester.pump(const Duration(milliseconds: 80));
+      await tester.pump();
       final expected = items[1];
       rebuild(() => items = items.reversed.toList());
       await tester.pumpAndSettle();

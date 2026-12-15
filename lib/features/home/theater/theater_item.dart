@@ -8,6 +8,7 @@ class TheaterItem {
     required this.id,
     required this.title,
     this.posterAssetPath,
+    this.placeholder = false,
     this.fallbackColorFrom = AppColors.raised,
     this.fallbackColorTo = AppColors.surface,
   });
@@ -15,14 +16,11 @@ class TheaterItem {
   final String id;
   final String title;
   final String? posterAssetPath;
+  final bool placeholder;
   final Color fallbackColorFrom;
   final Color fallbackColorTo;
 }
 
-// Replace the null asset paths when the supplied artwork is available.
-// These labels are accessibility labels, never printed over the artwork.
 const homeTheaterItems = [
-  TheaterItem(id: 'preview-1', title: 'Тайзны постер 1'),
-  TheaterItem(id: 'preview-2', title: 'Тайзны постер 2'),
-  TheaterItem(id: 'preview-3', title: 'Тайзны постер 3'),
+  TheaterItem(id: 'preview', title: 'Онцлох бүтээл', placeholder: true),
 ];

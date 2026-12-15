@@ -13,9 +13,8 @@ void main() {
   testWidgets('login form displays the reference content', (tester) async {
     await pumpDollsApp(tester, initialLocation: AuthModule.loginRoute);
 
-    expect(find.text('Fem'), findsOneWidget);
-    expect(find.text('Manga'), findsOneWidget);
-    expect(find.bySemanticsLabel('FemManga'), findsOneWidget);
+    expect(find.text('Novelle'), findsOneWidget);
+    expect(find.bySemanticsLabel('Novelle'), findsOneWidget);
     expect(find.text('Имэйл хаяг'), findsOneWidget);
     expect(find.text('Нууц үг'), findsOneWidget);
     expect(find.text('Нууц үгээ мартсан?'), findsOneWidget);

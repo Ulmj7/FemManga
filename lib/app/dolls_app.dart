@@ -39,7 +39,7 @@ class _DollsAppState extends ConsumerState<DollsApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp.router(
-      title: 'FemManga',
+      title: 'Novelle',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.dark,
       routerConfig: _router,
