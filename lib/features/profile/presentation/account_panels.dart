@@ -11,6 +11,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../home/home_routes.dart';
 import '../../manga_detail/manga_detail_routes.dart';
+import '../../premium/premium_navigation.dart';
 
 class AccountDetailsPanel extends ConsumerWidget {
   const AccountDetailsPanel({
@@ -134,6 +135,20 @@ class AccountDetailsPanel extends ConsumerWidget {
                   ),
                 if (data.premiumDaysLeft != null)
                   Text('Premium үлдсэн хоног: ${data.premiumDaysLeft}'),
+                if (ref.watch(premiumAvailableProvider))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: OutlinedButton.icon(
+                      key: const ValueKey('account-premium-plans'),
+                      onPressed: context.openPremiumPlans,
+                      icon: const Icon(Icons.workspace_premium_outlined),
+                      label: Text(
+                        data.premiumUntil == null
+                            ? 'Premium эрх авах'
+                            : 'Premium эрх сунгах',
+                      ),
+                    ),
+                  ),
                 if (showAgeControls)
                   SwitchListTile(
                     key: const ValueKey('account-age-switch'),

@@ -25,6 +25,15 @@ engine = create_engine("sqlite:///" + str(DATA / "novelle.sqlite3"), connect_arg
 @event.listens_for(engine, "connect")
 def configure_sqlite(connection, record):
     connection.execute("PRAGMA foreign_keys=ON")
+    # SQLite's lower() ignores Cyrillic, so user search folds names with Python instead.
+    connection.create_function("casefold", 1, lambda value: value and value.casefold(), deterministic=True)
+
+
+def begin_write(db):
+    """Take SQLite's write lock before reading the rows a change depends on."""
+    connection = db.connection()
+    connection.exec_driver_sql("BEGIN IMMEDIATE")
+    return connection
 
 
 def iso_now():

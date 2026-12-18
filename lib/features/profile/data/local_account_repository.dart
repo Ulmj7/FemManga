@@ -10,6 +10,7 @@ class LocalAccountRepository implements AccountRepository {
   LocalAccountRepository({
     required this.identity,
     this.local,
+    this.readingAccess,
     DateTime Function()? now,
   }) : _now = now ?? DateTime.now {
     final raw = local?.feature(_key)['users'];
@@ -26,6 +27,9 @@ class LocalAccountRepository implements AccountRepository {
   static const _key = 'account.backend.mock.v1';
   final AccountIdentity Function() identity;
   final LocalState? local;
+
+  /// The server's active reading access, or null when the reader has none.
+  final Future<({DateTime until, int? daysLeft})?> Function()? readingAccess;
   final DateTime Function() _now;
   final Map<String, Map<String, dynamic>> _rows = {};
   final Map<String, String> _uploads = {};
@@ -33,7 +37,8 @@ class LocalAccountRepository implements AccountRepository {
   @override
   bool get isMock => false;
   Map<String, dynamic> _row(String id) => _rows.putIfAbsent(id, () => {});
-  AccountProfile get _profile {
+  AccountProfile get _profile => _build();
+  AccountProfile _build({({DateTime until, int? daysLeft})? access}) {
     final base = identity(), row = _row(base.id);
     final saved = _saved(base.id);
     return AccountProfile(
@@ -45,7 +50,8 @@ class LocalAccountRepository implements AccountRepository {
       points: isMock ? 120 : null,
       level: isMock ? 2 : null,
       rank: isMock ? 15 : null,
-      premiumDaysLeft: isMock ? 0 : null,
+      premiumUntil: access?.until,
+      premiumDaysLeft: access?.daysLeft ?? (isMock ? 0 : null),
       ageConfirmedAt: accountDate(row['ageConfirmedAt']),
       bookmarkPreview: saved.values.take(3).toList(),
     );
@@ -73,7 +79,8 @@ class LocalAccountRepository implements AccountRepository {
   }
 
   @override
-  Future<AccountProfile> fetchProfile() async => _profile;
+  Future<AccountProfile> fetchProfile() async =>
+      _build(access: await readingAccess?.call());
   @override
   Future<AccountIdentity> rename(String name) async {
     final clean = name.trim();

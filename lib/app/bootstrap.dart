@@ -8,6 +8,7 @@ import 'dart:async';
 
 import '../core/catalog.dart';
 import '../core/catalog_loader.dart';
+import '../core/entitlements.dart';
 import '../core/network/api_client.dart';
 import '../core/network/api_failure.dart';
 import '../core/network/profile_cosmetic_prices.dart';
@@ -16,6 +17,9 @@ import '../features/profile/application/bookmarks_controller.dart';
 import '../features/profile/data/api_account_repository.dart';
 import '../features/profile/data/bundled_cosmetics_repository.dart';
 import '../features/profile/data/local_account_repository.dart';
+import '../features/profile/data/reading_access_api.dart';
+import '../features/premium/data/premium_api.dart';
+import '../features/premium/premium_routes.dart';
 import '../features/profile/domain/account_profile.dart';
 import '../features/profile/domain/account_repository.dart';
 import '../features/rank/domain/rank_user.dart';
@@ -69,8 +73,8 @@ Future<void> bootstrap() async {
     };
   }
 
-  final storageNamespace = AppConfig.isLanDemo
-      ? 'lan:${AppConfig.apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}'
+  final storageNamespace = AppConfig.usesNovelleBackend
+      ? '${AppConfig.environment}:${AppConfig.apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}'
       : null;
   final state = LocalState(DeviceStorage(namespace: storageNamespace));
   await state.restore();
@@ -85,7 +89,7 @@ Future<void> bootstrap() async {
     platform: MobilePlatform.current,
   );
   await auth.restore();
-  if (AppConfig.isLanDemo) {
+  if (AppConfig.usesNovelleBackend) {
     state.addCheckpointListener((checkpoint) {
       if (auth.user?.id case final account?) {
         recordHomeProgress(state, account, checkpoint);
@@ -100,7 +104,7 @@ Future<void> bootstrap() async {
     client: contentClient,
     authenticatedClient: auth.client,
     publicClient: createApiDio(AppConfig.apiBaseUrl),
-    liveRefresh: AppConfig.isLanDemo,
+    liveRefresh: AppConfig.usesNovelleBackend,
   );
   final services = CommunityServices.connect(
     optional: contentClient,
@@ -109,12 +113,13 @@ Future<void> bootstrap() async {
     local: state,
     currentUserId: () => auth.user?.id,
     content: true,
-    chat: !AppConfig.isLanDemo,
+    chat: !AppConfig.usesNovelleBackend,
     webOrigin: AppConfig.webOrigin,
   );
-  final AccountRepository accountRepository = AppConfig.isLanDemo
+  final AccountRepository accountRepository = AppConfig.usesNovelleBackend
       ? LocalAccountRepository(
           local: state,
+          readingAccess: () => fetchReadingAccess(auth.client),
           identity: () {
             final user = auth.user;
             if (user == null) {
@@ -131,7 +136,7 @@ Future<void> bootstrap() async {
   final account = AccountController(
     accountRepository,
     onAccessChanged: () {
-      if (!AppConfig.isLanDemo) {
+      if (!AppConfig.usesNovelleBackend) {
         liveCatalog.resetForSession();
         unawaited(liveCatalog.refresh());
       }
@@ -180,13 +185,27 @@ Future<void> bootstrap() async {
         accountControllerProvider.overrideWithValue(account),
         bookmarksControllerProvider.overrideWithValue(bookmarks),
         apiDioProvider.overrideWithValue(auth.client),
-        if (AppConfig.isLanDemo)
+        if (AppConfig.usesNovelleBackend)
           adminApiProvider.overrideWithValue(AdminApi(auth.client)),
-        if (AppConfig.isLanDemo)
+        if (AppConfig.usesNovelleBackend)
+          lockedChapterHintProvider.overrideWithValue(
+            'Манхва бүрийн эхний 3 бүлэг үнэгүй. Бусад бүлгийг Premium '
+            'эрхээр уншина.',
+          ),
+        if (AppConfig.usesNovelleBackend)
+          lockedChapterActionProvider.overrideWithValue(PremiumRoutes.plans),
+        if (AppConfig.usesNovelleBackend)
+          premiumApiProvider.overrideWithValue(
+            PremiumApi(
+              signedIn: auth.client,
+              public: createApiDio(AppConfig.apiBaseUrl),
+            ),
+          ),
+        if (AppConfig.usesNovelleBackend)
           profileCosmeticClientProvider.overrideWithValue(
             createApiDio(AppConfig.apiBaseUrl),
           ),
-        if (AppConfig.isLanDemo)
+        if (AppConfig.usesNovelleBackend)
           profileCosmeticLiveUpdatesProvider.overrideWithValue(true),
         currentAccountChatUserProvider.overrideWith((ref) {
           void changed() => ref.invalidateSelf();
@@ -251,7 +270,9 @@ Future<void> bootstrap() async {
           (ref) => ref.watch(currentAccountChatUserProvider)?.id,
         ),
         catalogLoaderProvider.overrideWithValue(liveCatalog),
-        catalogAutoRefreshProvider.overrideWithValue(AppConfig.isLanDemo),
+        catalogAutoRefreshProvider.overrideWithValue(
+          AppConfig.usesNovelleBackend,
+        ),
         catalogScopeProvider.overrideWith((ref) {
           void changed() => ref.invalidateSelf();
           liveCatalog.addListener(changed);

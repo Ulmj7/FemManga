@@ -11,8 +11,10 @@ import 'admin_api.dart';
 import 'admin_editor.dart';
 import 'admin_home_page.dart';
 import 'admin_media_page.dart';
+import 'admin_orders_page.dart';
 import 'admin_schedule_page.dart';
 import 'admin_series_page.dart';
+import 'admin_users_page.dart';
 
 class AdminPage extends ConsumerWidget {
   const AdminPage({super.key});
@@ -139,6 +141,21 @@ class AdminPage extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Divider(height: 24),
+                    _OrdersTile(api: api, accountId: accountId),
+                    ListTile(
+                      leading: const Icon(Icons.group_outlined),
+                      title: const Text('Manage Users'),
+                      subtitle: const Text(
+                        'Search users and grant reading access',
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              AdminUsersPage(api: api, accountId: accountId),
+                        ),
+                      ),
+                    ),
                     ListTile(
                       leading: const Icon(Icons.calendar_month_outlined),
                       title: const Text('Manage Schedule'),
@@ -198,4 +215,62 @@ class AdminPage extends ConsumerWidget {
       ),
     );
   }
+}
+
+class _OrdersTile extends StatefulWidget {
+  const _OrdersTile({required this.api, required this.accountId});
+
+  final AdminApi api;
+  final String accountId;
+
+  @override
+  State<_OrdersTile> createState() => _OrdersTileState();
+}
+
+class _OrdersTileState extends State<_OrdersTile> {
+  late Future<int> _waiting = _count();
+
+  Future<int> _count() =>
+      widget.api.orders(widget.accountId).then((result) => result.pendingCount);
+
+  Future<void> _open() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            AdminOrdersPage(api: widget.api, accountId: widget.accountId),
+      ),
+    );
+    if (!mounted) return;
+    final waiting = _count();
+    setState(() {
+      _waiting = waiting;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<int>(
+    future: _waiting,
+    builder: (context, snapshot) {
+      final waiting = snapshot.data ?? 0;
+      return ListTile(
+        leading: Badge(
+          isLabelVisible: waiting > 0,
+          label: Text('$waiting'),
+          child: const Icon(Icons.receipt_long_outlined),
+        ),
+        title: const Text('Purchase requests'),
+        subtitle: Text(
+          snapshot.hasError
+              ? 'Could not load the requests'
+              : waiting == 0
+              ? 'Approve Premium plans readers buy'
+              : waiting == 1
+              ? '1 request is waiting'
+              : '$waiting requests are waiting',
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: _open,
+      );
+    },
+  );
 }

@@ -11,9 +11,7 @@ abstract final class AppConfig {
 
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: environment == 'lan'
-        ? ''
-        : 'https://api-dev.dollsmanga.mn/api',
+    defaultValue: usesNovelleBackend ? '' : 'https://api-dev.dollsmanga.mn/api',
   );
 
   static const String webBaseUrl = String.fromEnvironment('WEB_BASE_URL');
@@ -39,12 +37,16 @@ abstract final class AppConfig {
 
   static const bool isLanDemo = environment == 'lan';
 
+  static const bool isHosted = environment == 'hosted';
+
+  static const bool usesNovelleBackend = isLanDemo || isHosted;
+
   static bool get isStaging => environment == 'staging';
 
   static bool get isProduction => environment == 'production';
 
   static void validate() {
-    if (!isLocal && !isStaging && !isProduction && !isLanDemo) {
+    if (!isLocal && !isStaging && !isProduction && !usesNovelleBackend) {
       throw StateError('Unsupported APP_ENV: $environment');
     }
 
@@ -62,6 +64,9 @@ abstract final class AppConfig {
     }
 
     final uri = _origin(apiBaseUrl);
+    if (isHosted && (uri == null || uri.scheme != 'https')) {
+      throw StateError('Set API_BASE_URL to the hosted HTTPS API URL.');
+    }
     if (uri == null) {
       throw StateError(
         isLanDemo

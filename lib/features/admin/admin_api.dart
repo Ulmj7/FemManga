@@ -31,6 +31,97 @@ typedef AdminSeries = ({
   List<AdminChapter> chapters,
 });
 
+typedef AdminAccess = ({
+  String status,
+  String? from,
+  String? until,
+  int? daysLeft,
+});
+typedef AdminUser = ({
+  String id,
+  String name,
+  String email,
+  String role,
+  String createdAt,
+  AdminAccess access,
+});
+typedef AdminPass = ({
+  String id,
+  String startMonth,
+  int months,
+  String from,
+  String until,
+  String status,
+});
+
+typedef AdminUserDetail = ({AdminUser user, List<AdminPass> passes});
+
+AdminUser _user(Map<String, dynamic> row) {
+  final access = apiObject(row['access']);
+  return (
+    id: apiString(row, 'id'),
+    name: apiString(row, 'name'),
+    email: apiString(row, 'email'),
+    role: apiString(row, 'role'),
+    createdAt: apiString(row, 'createdAt'),
+    access: (
+      status: apiString(access, 'status'),
+      from: apiOptionalString(access['from']),
+      until: apiOptionalString(access['until']),
+      daysLeft: apiOptionalInt(access['daysLeft']),
+    ),
+  );
+}
+
+AdminUserDetail _userDetail(Object? data) {
+  final row = apiObject(data);
+  return (
+    user: _user(row),
+    passes: [
+      for (final item in apiObjects(row['passes']))
+        (
+          id: apiString(item, 'id'),
+          startMonth: apiString(item, 'startMonth'),
+          months: apiInt(item, 'months', minimum: 1),
+          from: apiString(item, 'from'),
+          until: apiString(item, 'until'),
+          status: apiString(item, 'status'),
+        ),
+    ],
+  );
+}
+
+typedef AdminOrder = ({
+  String id,
+  String planName,
+  int months,
+  int price,
+  String status,
+  String createdAt,
+  String? accessFrom,
+  String? accessUntil,
+  String userId,
+  String userName,
+  String userEmail,
+});
+
+AdminOrder _adminOrder(Map<String, dynamic> row) {
+  final user = apiObject(row['user']);
+  return (
+    id: apiString(row, 'id'),
+    planName: apiString(row, 'planName'),
+    months: apiInt(row, 'months', minimum: 1),
+    price: apiInt(row, 'price'),
+    status: apiString(row, 'status'),
+    createdAt: apiString(row, 'createdAt'),
+    accessFrom: apiOptionalString(row['accessFrom']),
+    accessUntil: apiOptionalString(row['accessUntil']),
+    userId: apiString(user, 'id'),
+    userName: apiString(user, 'name'),
+    userEmail: apiString(user, 'email'),
+  );
+}
+
 class AdminApi {
   const AdminApi(this._client);
 
@@ -243,6 +334,110 @@ class AdminApi {
     );
   }
 
+  Future<({int total, List<AdminUser> users})> users(
+    String accountId, {
+    String query = '',
+    int offset = 0,
+  }) async {
+    final row = apiObject(
+      await _send(
+        'GET',
+        'admin/users',
+        null,
+        accountId,
+        query: {
+          if (query.trim().isNotEmpty) 'q': query.trim(),
+          if (offset > 0) 'offset': offset,
+        },
+      ),
+    );
+    return (
+      total: apiInt(row, 'total'),
+      users: [for (final user in apiObjects(row['users'])) _user(user)],
+    );
+  }
+
+  Future<AdminUserDetail> user(String id, String accountId) async =>
+      _userDetail(
+        await _send(
+          'GET',
+          'admin/users/${Uri.encodeComponent(id)}',
+          null,
+          accountId,
+        ),
+      );
+
+  Future<AdminUserDetail> grantAccess({
+    required String userId,
+    required String startMonth,
+    required int months,
+    required String accountId,
+  }) async => _userDetail(
+    await _send('POST', 'admin/users/${Uri.encodeComponent(userId)}/passes', {
+      'startMonth': startMonth,
+      'months': months,
+    }, accountId),
+  );
+
+  Future<void> revokeAccess({
+    required String userId,
+    required String passId,
+    required String accountId,
+  }) async {
+    await _send(
+      'DELETE',
+      'admin/users/${Uri.encodeComponent(userId)}/passes/'
+          '${Uri.encodeComponent(passId)}',
+      null,
+      accountId,
+    );
+  }
+
+  Future<({int pendingCount, List<AdminOrder> orders})> orders(
+    String accountId, {
+    bool all = false,
+  }) async {
+    final row = apiObject(
+      await _send(
+        'GET',
+        'admin/premium-orders',
+        null,
+        accountId,
+        query: {if (all) 'status': 'all'},
+      ),
+    );
+    return (
+      pendingCount: apiInt(row, 'pendingCount'),
+      orders: [
+        for (final order in apiObjects(row['orders'])) _adminOrder(order),
+      ],
+    );
+  }
+
+  Future<AdminOrder> approveOrder({
+    required String id,
+    required String startMonth,
+    required String accountId,
+  }) async => _adminOrder(
+    apiObject(
+      await _send(
+        'POST',
+        'admin/premium-orders/${Uri.encodeComponent(id)}/approve',
+        {'startMonth': startMonth},
+        accountId,
+      ),
+    ),
+  );
+
+  Future<void> rejectOrder(String id, String accountId) async {
+    await _send(
+      'POST',
+      'admin/premium-orders/${Uri.encodeComponent(id)}/reject',
+      null,
+      accountId,
+    );
+  }
+
   Future<void> saveHomeLayout(
     Map<String, Object?> layout,
     String accountId,
@@ -256,11 +451,13 @@ class AdminApi {
     Object? body,
     String accountId, {
     ProgressCallback? onProgress,
+    Map<String, Object?>? query,
   }) async {
     try {
       final response = await _client.request<Object?>(
         path,
         data: body,
+        queryParameters: query,
         onSendProgress: onProgress,
         options: Options(
           method: method,

@@ -24,3 +24,11 @@ class StaticEntitlements implements Entitlements {
 final entitlementsProvider = Provider<Entitlements>(
   (ref) => const StaticEntitlements(),
 );
+
+/// Where the locked-chapter sheet's "get access" button leads, if anywhere.
+final lockedChapterActionProvider = Provider<String?>((ref) => null);
+
+/// What the locked-chapter sheet tells readers about getting access.
+final lockedChapterHintProvider = Provider<String>(
+  (ref) => 'Худалдан авах үйлчилгээ энэ prototype-д холбогдоогүй. Унших эрх өөрчлөгдөхгүй.',
+);

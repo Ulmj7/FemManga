@@ -21,6 +21,7 @@ os.environ["NOVELLE_DATA_DIR"] = sandbox.name
 from app import app
 from auth import new_user
 from extras import Price, publish_price
+from reading_access import LOCKED_MESSAGE, add_months, today
 from storage import MEDIA, engine
 
 successful_routes = set()
@@ -323,6 +324,108 @@ class LanApiTest(unittest.TestCase):
                     client.delete(f"/api/admin/series/{series_id}", headers=admin)
                 client.put("/api/admin/home", json=initial, headers=admin)
 
+    def test_reading_passes_unlock_chapters_after_the_free_three(self):
+        with TestClient(app) as client:
+            with Session(engine) as db:
+                db.add(new_user("pass-admin@example.test", "Pass Admin", "Pass-admin-123!", "ADMIN"))
+                db.commit()
+            reply = client.post("/api/auth/mobile/signin", json={
+                "email": "pass-admin@example.test", "password": "Pass-admin-123!",
+            })
+            admin = {"Authorization": f"Bearer {reply.json()['accessToken']}"}
+            signup = client.post("/api/auth/mobile/signup", json={
+                "email": "bold@example.test", "password": "Reader-example-123!", "name": "Болд Батаа",
+            }).json()
+            reader_id = signup["user"]["id"]
+            reader = {"Authorization": f"Bearer {signup['accessToken']}"}
+
+            # Position decides the free chapters, so 0, 1 and 2.5 are free and 3 is locked.
+            chapters = {}
+            for number in ["3", "0", "2.5", "1"]:
+                created = client.post("/api/admin/chapters", headers=admin, data={
+                    "seriesTitle": "Reading pass", "chapterNumber": number, "chapterTitle": "",
+                }, files=[("pages", ("0.png", image("green")))])
+                self.assertEqual(created.status_code, 201, created.text)
+                chapters[float(number)] = created.json()["id"]
+            series = client.get("/api/series", params={"q": "reading pass"}).json()[0]["id"]
+            locked = chapters[3.0]
+
+            def access(headers=None):
+                rows = client.get(f"/api/episodes/series/{series}", headers=headers).json()
+                return {row["number"]: row["hasAccess"] for row in rows}
+
+            free_only = {0: True, 1: True, 2.5: True, 3: False}
+            self.assertEqual(access(), free_only)
+            self.assertEqual(access(reader), free_only)
+            self.assertEqual(set(access(admin).values()), {True})
+            for path in [f"/api/episodes/{locked}", f"/api/episodes/series/{series}/reader/3"]:
+                refused = client.get(path, headers=reader)
+                self.assertEqual((refused.status_code, refused.json()["message"]), (403, LOCKED_MESSAGE))
+                self.assertEqual(client.get(path, headers=admin).status_code, 200)
+            self.assertEqual(client.get(f"/api/episodes/{chapters[2.5]}").status_code, 200)
+
+            self.assertEqual(client.get("/api/user/reading-access").status_code, 401)
+            self.assertEqual(client.get("/api/user/reading-access", headers=reader).json(), {
+                "status": "none", "from": None, "until": None, "daysLeft": None, "freeChapters": 3,
+            })
+            self.assertEqual(client.get("/api/user/reading-access", headers=admin).json()["status"], "unlimited")
+
+            users = "/api/admin/users"
+            self.assertEqual(client.get(users, headers=reader).status_code, 403)
+            for query in ["бОЛД", " BOLD@EXAMPLE "]:
+                found = client.get(users, params={"q": query}, headers=admin).json()
+                self.assertEqual([row["id"] for row in found["users"]], [reader_id])
+                self.assertEqual(found["users"][0]["access"]["status"], "none")
+            self.assertEqual(client.get(users, params={"q": "%"}, headers=admin).json()["total"], 0)
+            page = client.get(users, params={"limit": 1, "offset": 1}, headers=admin).json()
+            self.assertGreaterEqual(page["total"], 2)
+            self.assertEqual(len(page["users"]), 1)
+            self.assertEqual(client.get(f"{users}/{uuid4()}", headers=admin).status_code, 404)
+            detail = client.get(f"{users}/{reader_id}", headers=admin).json()
+            self.assertEqual((detail["email"], detail["passes"]), ("bold@example.test", []))
+
+            this_month = today().replace(day=1)
+            def month(offset):
+                return add_months(this_month, offset).strftime("%Y-%m")
+
+            def last_day(offset):
+                return (add_months(this_month, offset + 1) - timedelta(days=1)).isoformat()
+
+            grant = f"{users}/{reader_id}/passes"
+            self.assertEqual(client.post(grant, json={"startMonth": month(-1), "months": 1},
+                                         headers=admin).status_code, 400)
+            for months in [0, 121, "2"]:
+                self.assertEqual(client.post(grant, json={"startMonth": month(0), "months": months},
+                                             headers=admin).status_code, 422)
+            self.assertEqual(client.post(f"{users}/{uuid4()}/passes", json={"startMonth": month(0), "months": 1},
+                                         headers=admin).status_code, 404)
+            first = client.post(grant, json={"startMonth": month(0), "months": 2}, headers=admin)
+            self.assertEqual(first.status_code, 201, first.text)
+            self.assertEqual(first.json()["access"]["until"], last_day(1))
+            self.assertEqual(first.json()["access"]["status"], "active")
+            overlap = client.post(grant, json={"startMonth": month(1), "months": 1}, headers=admin)
+            self.assertEqual(overlap.status_code, 409)
+            second = client.post(grant, json={"startMonth": month(2), "months": 3}, headers=admin).json()
+            self.assertEqual(second["access"]["from"], this_month.isoformat())
+            self.assertEqual(second["access"]["until"], last_day(4))
+            self.assertEqual([row["startMonth"] for row in second["passes"]], [month(2), month(0)])
+            self.assertEqual([row["status"] for row in second["passes"]], ["scheduled", "active"])
+
+            self.assertEqual(set(access(reader).values()), {True})
+            self.assertEqual(client.get(f"/api/episodes/{locked}", headers=reader).status_code, 200)
+            mine = client.get("/api/user/reading-access", headers=reader).json()
+            self.assertEqual((mine["status"], mine["until"]), ("active", last_day(4)))
+            self.assertEqual(access(), free_only)
+
+            active = second["passes"][1]["id"]
+            self.assertEqual(client.delete(f"{users}/{uuid4()}/passes/{active}", headers=admin).status_code, 404)
+            self.assertEqual(client.delete(f"{grant}/{active}", headers=reader).status_code, 403)
+            self.assertEqual(client.delete(f"{grant}/{active}", headers=admin).status_code, 204)
+            self.assertEqual(client.delete(f"{grant}/{active}", headers=admin).status_code, 404)
+            self.assertEqual(access(reader), free_only)
+            mine = client.get("/api/user/reading-access", headers=reader).json()
+            self.assertEqual((mine["status"], mine["from"]), ("scheduled", add_months(this_month, 2).isoformat()))
+
     def test_manhwa_and_chapter_management(self):
         with TestClient(app) as client:
             with Session(engine) as db:
@@ -430,6 +533,77 @@ class LanApiTest(unittest.TestCase):
             self.assertFalse((MEDIA / second_id).exists())
             self.assertEqual(client.post(upload_path, data={"seriesId": series_id, "chapterNumber": "3"},
                                          files=page, headers=admin).status_code, 404)
+
+    def test_premium_requests_become_access_when_admin_approves(self):
+        with TestClient(app) as client:
+            self.assertEqual(client.get("/api/premium/plans").json(), [
+                {"id": "crescent", "name": "Хавирган сар", "months": 1, "price": 5000, "currency": "MNT"},
+                {"id": "half-moon", "name": "Хагас сар", "months": 3, "price": 13000, "currency": "MNT"},
+                {"id": "full-moon", "name": "Тэргэл сар", "months": 6, "price": 25000, "currency": "MNT"},
+                {"id": "golden-sun", "name": "Алтан нар", "months": 12, "price": 45000, "currency": "MNT"},
+            ])
+            with Session(engine) as db:
+                db.add(new_user("orders-admin@example.test", "Orders Admin", "Orders-admin-123!", "ADMIN"))
+                db.commit()
+            reply = client.post("/api/auth/mobile/signin", json={
+                "email": "orders-admin@example.test", "password": "Orders-admin-123!",
+            })
+            admin = {"Authorization": f"Bearer {reply.json()['accessToken']}"}
+            signup = client.post("/api/auth/mobile/signup", json={
+                "email": "saraa@example.test", "password": "Reader-example-123!", "name": "Сараа",
+            }).json()
+            reader = {"Authorization": f"Bearer {signup['accessToken']}"}
+
+            orders = "/api/premium/orders"
+            self.assertEqual(client.post(orders, json={"planId": "full-moon"}).status_code, 401)
+            self.assertEqual(client.post(orders, json={"planId": "comet"}, headers=reader).status_code, 404)
+            self.assertEqual(client.post(orders, json={"planId": "full-moon"}, headers=admin).status_code, 409)
+            first = client.post(orders, json={"planId": "full-moon"}, headers=reader)
+            self.assertEqual(first.status_code, 201, first.text)
+            self.assertEqual({key: first.json()[key] for key in ["planName", "months", "price", "status"]},
+                             {"planName": "Тэргэл сар", "months": 6, "price": 25000, "status": "pending"})
+            self.assertEqual(client.post(orders, json={"planId": "crescent"}, headers=reader).status_code, 409)
+            self.assertEqual([row["id"] for row in client.get(orders, headers=reader).json()], [first.json()["id"]])
+            self.assertEqual(client.delete(f"{orders}/{uuid4()}", headers=reader).status_code, 404)
+            self.assertEqual(client.delete(f"{orders}/{first.json()['id']}", headers=reader).status_code, 204)
+            self.assertEqual(client.delete(f"{orders}/{first.json()['id']}", headers=reader).status_code, 409)
+
+            order = client.post(orders, json={"planId": "golden-sun"}, headers=reader).json()
+            queue = "/api/admin/premium-orders"
+            self.assertEqual(client.get(queue, headers=reader).status_code, 403)
+            pending = client.get(queue, headers=admin).json()
+            self.assertGreaterEqual(pending["pendingCount"], 1)
+            mine, = [row for row in pending["orders"] if row["id"] == order["id"]]
+            self.assertEqual((mine["user"]["email"], mine["price"]), ("saraa@example.test", 45000))
+
+            this_month = today().replace(day=1)
+            def month(offset):
+                return add_months(this_month, offset).strftime("%Y-%m")
+
+            approve = f"{queue}/{order['id']}/approve"
+            self.assertEqual(client.post(approve, json={"startMonth": month(-1)}, headers=admin).status_code, 400)
+            approved = client.post(approve, json={"startMonth": month(0)}, headers=admin)
+            self.assertEqual(approved.status_code, 200, approved.text)
+            last_day = (add_months(this_month, 12) - timedelta(days=1)).isoformat()
+            self.assertEqual((approved.json()["status"], approved.json()["accessUntil"]), ("approved", last_day))
+            self.assertEqual(client.post(approve, json={"startMonth": month(0)}, headers=admin).status_code, 409)
+            access = client.get("/api/user/reading-access", headers=reader).json()
+            self.assertEqual((access["status"], access["until"]), ("active", last_day))
+
+            extra = client.post(orders, json={"planId": "crescent"}, headers=reader).json()
+            overlap = client.post(f"{queue}/{extra['id']}/approve", json={"startMonth": month(3)}, headers=admin)
+            self.assertEqual(overlap.status_code, 409)
+            rejected = client.post(f"{queue}/{extra['id']}/reject", headers=admin)
+            self.assertEqual(rejected.json()["status"], "rejected")
+            self.assertEqual(client.post(f"{queue}/{extra['id']}/reject", headers=admin).status_code, 409)
+            self.assertEqual(client.post(f"{queue}/{uuid4()}/reject", headers=admin).status_code, 404)
+
+            history = client.get(queue, params={"status": "all"}, headers=admin).json()["orders"]
+            statuses = {row["id"]: row["status"] for row in history}
+            self.assertEqual([statuses[first.json()["id"]], statuses[order["id"]], statuses[extra["id"]]],
+                             ["cancelled", "approved", "rejected"])
+            self.assertEqual([row["status"] for row in client.get(orders, headers=reader).json()],
+                             ["rejected", "approved", "cancelled"])
 
     def test_profile_prices_are_public_and_stream_to_readers(self):
         path = "/api/profile/cosmetic-prices"

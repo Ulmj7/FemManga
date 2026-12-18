@@ -13,13 +13,15 @@ from sqlalchemy.orm import Session
 from starlette.datastructures import UploadFile
 from starlette.concurrency import run_in_threadpool
 
-from auth import admin_user, router as auth_router
+from auth import admin_user, optional_user, router as auth_router
 from extras import Reel, ReelLike, ReelView, router as extras_router
 from home_layout import curate, remove_series_from_layout, router as home_router
+from premium import admin_router as orders_router, router as premium_router
+from reading_access import ReaderAccess, admin_router as users_router, reader_router as reading_router
 from release_schedule import router as schedule_router
 from storage import (
     MEDIA, MAX_BYTES, MAX_PAGES, Chapter, DuplicateChapter, DuplicateSeries, ScheduledRelease,
-    MissingSeries, Series, engine, publish, remove_media, series_by_title, update_series,
+    MissingSeries, Series, User, engine, publish, remove_media, series_by_title, update_series,
 )
 
 app = FastAPI(title="Novelle LAN")
@@ -27,6 +29,10 @@ app.include_router(auth_router)
 app.include_router(extras_router)
 app.include_router(home_router)
 app.include_router(schedule_router)
+app.include_router(users_router)
+app.include_router(reading_router)
+app.include_router(premium_router)
+app.include_router(orders_router)
 
 STATUSES = {
     key: {"id": key, "name": label, "color": color, "sortOrder": index,
@@ -68,9 +74,9 @@ def series_json(request, row, cover=None):
             "description": row.description, "thumbnail": thumbnail, "chatEnabled": False}
 
 
-def episode_json(request, chapter, with_pages=False):
+def episode_json(request, chapter, with_pages=False, access=True):
     result = {"id": chapter.id, "seriesId": chapter.series_id, "number": chapter.number,
-              "title": chapter.title, "status": "PUBLISHED", "hasAccess": True,
+              "title": chapter.title, "status": "PUBLISHED", "hasAccess": access,
               "publishedAt": chapter.published_at,
               "thumbnail": media_url(request, chapter.id, "cover.webp")}
     if with_pages:
@@ -146,17 +152,19 @@ def series(request: Request, q: str = "", status: str = "", genre: str = "",
 
 
 @app.get("/api/curation/home")
-def home(request: Request, db: Session = Depends(session)):
+def home(request: Request, db: Session = Depends(session), user: User | None = Depends(optional_user)):
     chapters = list(db.scalars(select(Chapter).order_by(Chapter.number)))
     layout = curate(db, series_list(request, db, chapters=chapters), chapters)
     if layout["display"]["manualLatest"]:
+        access = ReaderAccess(db, user)
         newest = {}
         for chapter in sorted(chapters, key=lambda chapter: (chapter.published_at, chapter.number), reverse=True):
             newest.setdefault(chapter.series_id, chapter)
         for item in layout["sections"]["LATEST_CHAPTER"]:
             series = item["series"]
             # Keep the Home-only chapter field out of the shared catalog row.
-            item["series"] = {**series, "homeChapter": episode_json(request, newest[series["id"]])}
+            chapter = newest[series["id"]]
+            item["series"] = {**series, "homeChapter": episode_json(request, chapter, access=access(chapter))}
     return layout
 
 
@@ -192,6 +200,7 @@ def detail(request: Request, series_id: UUID, db: Session = Depends(session)):
 
 @app.get("/api/episodes/latest")
 def latest(request: Request, db: Session = Depends(session)):
+    # The app asks for this list without a sign-in, so access is checked when a chapter opens.
     series_by_id = {row["id"]: row for row in series_list(request, db)}
     chapters = db.scalars(select(Chapter).order_by(Chapter.published_at.desc()).limit(50))
     return [{**episode_json(request, chapter), "series": series_by_id[chapter.series_id]}
@@ -199,23 +208,30 @@ def latest(request: Request, db: Session = Depends(session)):
 
 
 @app.get("/api/episodes/series/{series_id}")
-def episodes(request: Request, series_id: UUID, db: Session = Depends(session)):
-    return [episode_json(request, chapter) for chapter in chapters_for(db, str(series_id))]
+def episodes(request: Request, series_id: UUID, db: Session = Depends(session),
+             user: User | None = Depends(optional_user)):
+    access = ReaderAccess(db, user, str(series_id))
+    return [episode_json(request, chapter, access=access(chapter))
+            for chapter in chapters_for(db, str(series_id))]
 
 
 @app.get("/api/episodes/series/{series_id}/reader/{number}")
-def reader_number(request: Request, series_id: UUID, number: float, db: Session = Depends(session)):
+def reader_number(request: Request, series_id: UUID, number: float, db: Session = Depends(session),
+                  user: User | None = Depends(optional_user)):
     chapter = db.scalar(select(Chapter).where(Chapter.series_id == str(series_id), Chapter.number == number))
     if chapter is None:
         raise HTTPException(404, "Chapter not found.")
+    ReaderAccess(db, user, chapter.series_id).require(chapter)
     return episode_json(request, chapter, with_pages=True)
 
 
 @app.get("/api/episodes/{chapter_id}")
-def reader(request: Request, chapter_id: UUID, db: Session = Depends(session)):
+def reader(request: Request, chapter_id: UUID, db: Session = Depends(session),
+           user: User | None = Depends(optional_user)):
     chapter = db.get(Chapter, str(chapter_id))
     if chapter is None:
         raise HTTPException(404, "Chapter not found.")
+    ReaderAccess(db, user, chapter.series_id).require(chapter)
     return episode_json(request, chapter, with_pages=True)
 
 

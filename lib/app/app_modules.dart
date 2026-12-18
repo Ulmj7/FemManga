@@ -12,6 +12,7 @@ import '../features/manga/manga_module.dart';
 import '../features/manga/manga_routes.dart';
 import '../features/manga_detail/manga_detail_module.dart';
 import '../features/manga_detail/manga_detail_routes.dart';
+import '../features/premium/premium_module.dart';
 import '../features/profile/profile_module.dart';
 import '../features/profile/profile_routes.dart';
 import '../features/rank/rank_module.dart';
@@ -49,6 +50,7 @@ class AppModules {
   List<AppModule> get rootModules => [
     const AdminModule(),
     const ReaderModule(),
+    const PremiumModule(),
     const SettingsModule(),
     auth,
     const DebugModule(),

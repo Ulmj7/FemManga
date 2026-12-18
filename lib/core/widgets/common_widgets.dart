@@ -1,8 +1,11 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../catalog.dart';
+import '../entitlements.dart';
 import '../theme/app_colors.dart';
 
 /// Space a page must leave at its bottom for the shell's floating tab bar: the
@@ -140,14 +143,32 @@ Future<T?> appSheet<T>(BuildContext context, Widget child) =>
       ),
     );
 
-void accessSheet(BuildContext context) => appSheet(
-  context,
-  const EmptyState(
-    'Энэ бүлэг түгжээтэй',
-    'Худалдан авах үйлчилгээ энэ prototype-д холбогдоогүй. Унших эрх өөрчлөгдөхгүй.',
-    icon: Icons.lock_outline,
-  ),
-);
+void accessSheet(BuildContext context) {
+  final router = GoRouter.maybeOf(context);
+  appSheet(
+    context,
+    Consumer(
+      builder: (sheet, ref, _) {
+        final location = ref.watch(lockedChapterActionProvider);
+        return EmptyState(
+          'Энэ бүлэг түгжээтэй',
+          ref.watch(lockedChapterHintProvider),
+          icon: Icons.lock_outline,
+          action: location == null || router == null
+              ? null
+              : FilledButton.icon(
+                  onPressed: () {
+                    Navigator.pop(sheet);
+                    router.push(location);
+                  },
+                  icon: const Icon(Icons.workspace_premium_outlined),
+                  label: const Text('Premium эрх авах'),
+                ),
+        );
+      },
+    ),
+  );
+}
 
 class PageBody extends StatelessWidget {
   const PageBody({super.key, required this.children});

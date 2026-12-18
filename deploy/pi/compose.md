@@ -72,10 +72,10 @@ After deployment, check `curl --fail http://127.0.0.1:8765/api/health` on the Pi
 
 The Compose port is bound to loopback. Use Tailscale for private access. For teacher access without Tailscale, configure a [Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/get-started/) public HTTPS hostname with `http://127.0.0.1:8765` as the origin. Keep this origin on loopback because Uvicorn accepts proxy headers in this topology. Verify `/api/health` and that the catalog returns usable HTTPS media URLs before sharing the APK. Cloudflare Free has a [100 MB request-body limit](https://developers.cloudflare.com/network/maximum-upload-size/); larger Admin uploads need the private Tailscale route or a separate upload solution.
 
-Build and distribute the APK from the laptop with the stable HTTPS hostname. The current backend uses the Android debug build's LAN client integration. The workflow deploys the backend. Install an updated APK when Flutter code changes.
+Build the Android APK from the laptop with the Pi's HTTPS hostname. Hosted mode enables Novelle's Admin and reader features and requires an HTTPS API address. For private access, run `sudo tailscale serve --bg http://127.0.0.1:8765` on the Pi and use the URL it prints. Phones using that URL must be connected to the same Tailscale network.
 
 ```bash
 flutter build apk --debug --flavor staging \
-  --dart-define=APP_ENV=lan \
+  --dart-define=APP_ENV=hosted \
   --dart-define=API_BASE_URL=https://novelle.example.com/api
 ```
