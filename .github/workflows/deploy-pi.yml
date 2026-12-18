@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      deploy:
+        description: Deploy the tested image to the Pi
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -12,13 +17,17 @@ concurrency:
   group: novelle-pi-production
   cancel-in-progress: false
 
+env:
+  NOVELLE_IMAGE: novelle-api:${{ github.sha }}
+
 jobs:
-  deploy:
+  test:
+    name: Test the API and production image
     if: ${{ github.repository == 'Ulmj7/NovelleDeploy' && github.event.repository.private && github.ref == 'refs/heads/main' }}
     runs-on: [self-hosted, linux, ARM64, novelle-pi]
     timeout-minutes: 30
-    env:
-      NOVELLE_IMAGE: novelle-api:${{ github.sha }}
+    outputs:
+      image_id: ${{ steps.smoke.outputs.image_id }}
 
     steps:
       - name: Check out the deployment commit
@@ -28,13 +37,72 @@ jobs:
 
       - name: Run the API tests with disposable data
         run: |
+          docker compose config --quiet
           test_image="novelle-api-test:$GITHUB_SHA"
           trap 'docker image rm "$test_image" >/dev/null 2>&1 || true' EXIT
           docker build --pull --target test --tag "$test_image" server
           docker run --rm --network none "$test_image"
 
-      - name: Deploy and check the live API
+      - name: Start the production image with an isolated library
+        id: smoke
+        shell: bash
         run: |
+          docker compose build api
+          project="novelle-test-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          override="$RUNNER_TEMP/$project.yaml"
+          cat > "$override" <<EOF
+          services:
+            api:
+              ports: !reset []
+              network_mode: none
+              restart: "no"
+          volumes:
+            library:
+              name: $project-library
+          EOF
+          compose=(docker compose -p "$project" -f compose.yaml -f "$override")
+          trap '"${compose[@]}" down --volumes' EXIT
+          if ! "${compose[@]}" up -d --no-build --wait --wait-timeout 90 api; then
+            "${compose[@]}" logs --tail 100 api
+            exit 1
+          fi
+          "${compose[@]}" exec -T api python - <<'PY'
+          import json
+          from urllib.request import urlopen
+
+          def get(path):
+              with urlopen("http://127.0.0.1:8765/api/" + path, timeout=5) as response:
+                  return json.load(response)
+
+          if get("health") != {"status": "ok"}:
+              raise SystemExit("Unexpected API health response")
+          if get("series") != []:
+              raise SystemExit("Expected a fresh, empty catalog")
+          if len(get("schedule")["days"]) != 7:
+              raise SystemExit("Expected a seven-day release schedule")
+          PY
+          container=$("${compose[@]}" ps -q api)
+          docker inspect --format 'image_id={{.Image}}' "$container" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    name: Deploy the tested image
+    needs: test
+    if: ${{ github.event_name == 'push' || inputs.deploy }}
+    runs-on: [self-hosted, linux, ARM64, novelle-pi]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Deploy and check the live API
+        env:
+          TESTED_IMAGE_ID: ${{ needs.test.outputs.image_id }}
+        run: |
+          if [[ "$(docker image inspect --format '{{.Id}}' "$NOVELLE_IMAGE")" != "$TESTED_IMAGE_ID" ]]; then
+            echo "The local image does not match the tested image." >&2
+            exit 1
+          fi
           previous_container=$(docker compose ps -q api)
           previous_image=''
           if [[ -n "$previous_container" ]]; then
@@ -42,8 +110,8 @@ jobs:
             docker image tag "$previous_image" novelle-api:rollback
           fi
 
-          docker compose build api
-          if docker compose up -d --no-build --wait --wait-timeout 90 api; then
+          if docker compose up -d --no-build --pull never --wait --wait-timeout 90 api &&
+             curl --fail --silent --show-error --max-time 10 http://127.0.0.1:8765/api/series --output /dev/null; then
             docker compose ps api
           else
             docker compose logs --tail 100 api || true
