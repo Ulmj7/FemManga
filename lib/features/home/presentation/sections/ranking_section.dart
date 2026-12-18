@@ -14,9 +14,11 @@ class RankingSection extends StatelessWidget {
     super.key,
     this.entries = MockRanking.entries,
     this.onSelected,
+    this.title = 'Долоо хоногийн шилдэг 5 манга',
   });
 
   final Map<RankingPeriod, List<RankingEntry>> entries;
+  final String title;
   final ValueChanged<String>? onSelected;
 
   @override
@@ -34,7 +36,7 @@ class RankingSection extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const HomeSectionHeader(title: 'Долоо хоногийн шилдэг 5 манга'),
+              HomeSectionHeader(title: title),
               const SizedBox(height: 14),
               Center(
                 child: SizedBox(

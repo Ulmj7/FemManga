@@ -2,7 +2,8 @@
 
 Flutter-д суурилсан **Novelle** клиент аппликейшн.
 
-Энэхүү repository нь зөвхөн **mobile frontend** агуулна. Backend, database болон бусад server-side service нь одоо байгаа Doll's Manga Express API-г ашиглана.
+The Flutter app can use the hosted API or the [Novelle LAN server](DEMO_SETUP.md)
+included in this repository. The LAN server uses FastAPI and SQLite.
 
 ## Architecture
 
@@ -103,18 +104,15 @@ flutter build apk --debug --flavor staging --no-pub
 Linux uses screenshot baselines in `test/goldens/linux/`; the existing Windows
 baselines remain in `test/goldens/`. Mobile authentication and the Home/catalog
 now use the backend by default. See [mobile auth](docs/mobile-auth.md) and
-[catalog APIs](docs/catalog-api.md) for setup, request behavior, live smoke checks,
-and remaining data services. Use `DOLLS_MOCK_CATALOG=true` only to select the
-bundled manga demo explicitly.
+[catalog APIs](docs/catalog-api.md) for setup, request behavior, and live smoke
+checks.
 
-Reading history, chapter audio, comments and chat use the backend too; see
-[community APIs](docs/community-api.md) for the switches (`DOLLS_MOCK_DATA`,
-`WEB_BASE_URL`), behavior and open questions for the backend.
+Reading history, chapter audio, comments and chat use the hosted API where
+available. See [community APIs](docs/community-api.md) for backend behavior and
+`WEB_BASE_URL` configuration.
 
-Profile/bookmark data temporarily use isolated local mocks as requested.
-See [account APIs](docs/account-api.md) for avatar upload, age consent and
-bookmark synchronization. Set DOLLS_MOCK_ACCOUNT_DATA=false explicitly to
-enable the real account adapter after confirming its GET response fixtures.
+Hosted builds use the [account API](docs/account-api.md) for account and bookmark
+data. The LAN build stores account preferences and bookmarks on the device.
 
 See the [latest dev integration notes](docs/dev-integration-20261025.md) for
 the current verification results, and the

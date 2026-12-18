@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/network/api_failure.dart';
-import '../../../core/network/profile_effect_prices.dart';
+import '../../../core/network/profile_cosmetic_prices.dart';
 import '../application/profile_controller.dart';
 import '../application/account_controller.dart';
 import '../application/profile_view.dart';
@@ -172,20 +172,19 @@ class _ProfileStudioState extends ConsumerState<ProfileStudio> {
       return;
     }
     final proposed = _draft;
-    final effectId = proposed.loadout.profileEffectId;
-    if (ref.read(profileEffectClientProvider) != null &&
-        !_saved.owns(effectId)) {
+    final unowned = proposed.loadout.equippedIds.where(
+      (id) => !_saved.owns(id) && !id.endsWith('.none'),
+    );
+    if (ref.read(profileCosmeticClientProvider) != null && unowned.isNotEmpty) {
       setState(() {
         _saving = true;
         _priceChanged = false;
       });
       try {
-        final newest = await ref.refresh(profileEffectPricesProvider.future);
+        final newest = await ref.refresh(profileCosmeticPricesProvider.future);
         if (!mounted || !identical(proposed, _draft)) return;
-        final displayed = catalog
-            .where((item) => item.id == effectId)
-            .firstOrNull;
-        if (newest[effectId] != displayed?.price) {
+        final displayed = {for (final item in catalog) item.id: item.price};
+        if (unowned.any((id) => newest[id] != displayed[id])) {
           setState(() => _priceChanged = true);
           return;
         }
@@ -264,9 +263,10 @@ class _ProfileStudioState extends ConsumerState<ProfileStudio> {
       );
     }
     final baseCatalog = ref.watch(profileRepositoryProvider).cosmetics();
-    final prices = ref.watch(profileEffectClientProvider) == null
-        ? const <String, int>{}
-        : ref.watch(profileEffectPricesProvider).value ?? const <String, int>{};
+    final prices =
+        ref.watch(profileCosmeticPriceEventsProvider).value ??
+        ref.watch(profileCosmeticPricesProvider).value ??
+        const <String, int>{};
     final catalog = _priced(baseCatalog, prices);
     return ListenableBuilder(
       listenable: widget.controller,
@@ -426,7 +426,7 @@ class _ProfileStudioState extends ConsumerState<ProfileStudio> {
                         const Padding(
                           padding: EdgeInsets.only(bottom: 8),
                           child: Text(
-                            'Эффектийн үнэ өөрчлөгдлөө. Шинэ үнийг шалгана уу.',
+                            'Үнэ өөрчлөгдлөө. Шинэ үнийг шалгана уу.',
                           ),
                         ),
                       Row(

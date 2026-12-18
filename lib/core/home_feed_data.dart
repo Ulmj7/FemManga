@@ -80,6 +80,21 @@ class ContinueReadingItem {
   final double progress;
 }
 
+class HomeDisplay {
+  const HomeDisplay({
+    required this.hiddenSections,
+    required this.continueReading,
+    required this.readerNotes,
+    this.topPicks = const [],
+    this.announcement,
+  });
+
+  final Set<String> hiddenSections;
+  final bool continueReading, readerNotes;
+  final List<MangaPreview> topPicks;
+  final ({String seriesId, String text})? announcement;
+}
+
 @immutable
 class HomeFeedData {
   const HomeFeedData({
@@ -92,6 +107,7 @@ class HomeFeedData {
     this.state = FeedState.ready,
     this.notesState = FeedState.ready,
     this.previewPlaceholders = false,
+    this.display,
   });
   final List<MangaPreview> newReleases,
       latestChapters,
@@ -101,6 +117,7 @@ class HomeFeedData {
   final List<ReaderNote> readerNotes;
   final FeedState state, notesState;
   final bool previewPlaceholders;
+  final HomeDisplay? display;
 
   HomeFeedData copyWith({
     List<ContinueReadingItem>? continueReading,
@@ -117,6 +134,7 @@ class HomeFeedData {
     state: state ?? this.state,
     notesState: notesState ?? this.notesState,
     previewPlaceholders: previewPlaceholders,
+    display: display,
   );
 }
 

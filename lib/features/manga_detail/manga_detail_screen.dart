@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/catalog.dart';
 import '../../core/catalog_loader.dart';
+import '../../core/widgets/catalog_auto_refresh.dart';
 import '../../core/widgets/catalog_load_state.dart';
 import '../../core/comments/comment_models.dart';
 import '../../core/comments/comment_sheet.dart';
@@ -186,12 +187,34 @@ class _DetailState extends ConsumerState<MangaDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final loader = ref.watch(catalogLoaderProvider);
+    final content = _content(context, loader);
+    if (loader == null || !ref.watch(catalogAutoRefreshProvider)) {
+      return content;
+    }
+    return CatalogAutoRefresh(
+      onRefresh: () async {
+        try {
+          final detail = remoteMangaDetailProvider(widget.id);
+          if (ref.read(detail).isLoading) return;
+          ref.invalidate(detail);
+          await ref.read(detail.future);
+        } catch (_) {
+          // The detail provider exposes the error and retry state to the page.
+        }
+      },
+      child: content,
+    );
+  }
+
+  Widget _content(BuildContext context, CatalogLoader? loader) {
     MangaDetailData? fetched;
     if (loader == null) {
       fetched = ref.watch(catalogProvider).find(widget.id);
     } else {
       final result = ref.watch(remoteMangaDetailProvider(widget.id));
-      if (result.isLoading) return const CatalogLoadState();
+      if (result.isLoading && (!result.hasValue || result.isReloading)) {
+        return const CatalogLoadState();
+      }
       if (result.hasError) {
         return CatalogLoadState(
           error: result.error,

@@ -1,6 +1,9 @@
 """Exercise every LAN API endpoint against a disposable SQLite library."""
 
+import asyncio
+from datetime import date, timedelta
 from io import BytesIO
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -17,7 +20,8 @@ os.environ["NOVELLE_DATA_DIR"] = sandbox.name
 
 from app import app
 from auth import new_user
-from storage import engine
+from extras import Price, publish_price
+from storage import MEDIA, engine
 
 successful_routes = set()
 
@@ -31,9 +35,9 @@ async def record_success(request, call_next):
     return response
 
 
-def image(color):
+def image(color, image_format="PNG"):
     output = BytesIO()
-    Image.new("RGB", (24, 48), color).save(output, "PNG")
+    Image.new("RGB", (24, 48), color).save(output, image_format)
     return output.getvalue()
 
 
@@ -162,6 +166,11 @@ class LanApiTest(unittest.TestCase):
             prices = {row["id"]: row["price"] for row in client.get("/api/profile/effect-prices").json()}
             self.assertEqual(prices["effect.samurai-fight"], 300)
             self.assertEqual(prices["effect.shooting-stars"], 0)
+            self.assertEqual(client.put(f"{public}/like", headers=reader_headers).status_code, 200)
+            self.assertEqual(client.delete(f"/api/admin/series/{series['id']}", headers=admin_headers).status_code, 204)
+            self.assertEqual(client.get(public).status_code, 404)
+            self.assertEqual(client.get(feed["playbackUrl"]).status_code, 404)
+            self.assertFalse((MEDIA / "reels" / f"{reel_id}.mp4").exists())
 
     def test_admin_publish_and_edit_are_visible_in_reader(self):
         fields = {"seriesTitle": "Testing", "chapterNumber": "1.5", "chapterTitle": ""}
@@ -209,7 +218,7 @@ class LanApiTest(unittest.TestCase):
                                          headers=admin_headers).status_code, 409)
             row, = client.get("/api/series").json()
             series = row["id"]
-            status, = client.get("/api/series-statuses").json()
+            status = client.get("/api/series-statuses").json()[0]
             self.assertEqual(row["status"], status)
             self.assertEqual(client.get("/api/series", params={"q": " TEST ", "status": status["id"]}).json(), [row])
             self.assertEqual(client.get("/api/series", params={"q": "missing"}).json(), [])
@@ -250,6 +259,231 @@ class LanApiTest(unittest.TestCase):
             updated = client.get(f"/api/series/{series}").json()
             self.assertEqual(updated["thumbnail"], hero["thumbnail"])
             self.assertEqual(updated["description"], "")
+
+    def test_home_layout_and_status_updates_reach_the_public_feed(self):
+        with TestClient(app) as client:
+            with Session(engine) as db:
+                db.add(new_user("home-admin@example.test", "Home editor", "Home-layout-123!", "ADMIN"))
+                db.commit()
+            reply = client.post("/api/auth/mobile/signin", json={
+                "email": "home-admin@example.test", "password": "Home-layout-123!",
+            })
+            admin = {"Authorization": f"Bearer {reply.json()['accessToken']}"}
+            initial = client.get("/api/admin/home", headers=admin).json()
+            self.assertEqual(initial["sections"]["HERO"]["mode"], "auto")
+            self.assertEqual(client.get("/api/admin/home").status_code, 401)
+            self.assertEqual(client.put("/api/admin/home", json={}).status_code, 401)
+            self.assertEqual(client.put("/api/admin/home", headers=admin, json={
+                "sections": {"HERO": {"mode": "manual", "seriesIds": [str(uuid4())]}},
+            }).status_code, 409)
+            ids = []
+            try:
+                for title in ("Home layout first", "Home layout second"):
+                    response = client.post("/api/admin/series", json={"title": title}, headers=admin)
+                    self.assertEqual(response.status_code, 201)
+                    ids.append(response.json()["id"])
+                    chapter = client.post("/api/admin/chapters", headers=admin,
+                                          data={"seriesId": ids[-1], "chapterNumber": "1"},
+                                          files={"pages": ("1.png", image("blue"))})
+                    self.assertEqual(chapter.status_code, 201)
+                first, second = ids
+                path = f"/api/admin/series/{first}"
+                for status in ("hiatus", "incomplete", "ongoing", "completed"):
+                    changed = client.patch(path, data={"description": "", "status": status}, headers=admin)
+                    self.assertEqual(changed.status_code, 204, changed.text)
+                    self.assertEqual(client.get(f"/api/series/{first}").json()["status"]["id"], status)
+                self.assertEqual(client.patch(path, data={"description": "", "status": "wrong"},
+                                              headers=admin).status_code, 400)
+                saved = client.put("/api/admin/home", headers=admin, json={
+                    "sections": {
+                        "HERO": {"mode": "manual", "seriesIds": [second, first]},
+                        "RECOMMENDED": {"mode": "hidden"},
+                        "LATEST_CHAPTER": {"mode": "manual", "seriesIds": [first]},
+                    },
+                    "continueReading": False,
+                    "announcement": {"seriesId": second, "text": "Try this title"},
+                })
+                self.assertEqual(saved.status_code, 200, saved.text)
+                engine.dispose()
+                home = client.get("/api/curation/home").json()
+                self.assertEqual([row["series"]["id"] for row in home["sections"]["HERO"]], [second, first])
+                self.assertEqual([row["series"]["id"] for row in home["sections"]["LATEST_CHAPTER"]], [first])
+                self.assertEqual(home["sections"]["LATEST_CHAPTER"][0]["series"]["homeChapter"]["number"], 1)
+                self.assertIn("RECOMMENDED", home["display"]["hiddenSections"])
+                self.assertFalse(home["display"]["continueReading"])
+                self.assertEqual(home["display"]["announcement"]["seriesId"], second)
+                self.assertIn(first, [row["series"]["id"] for row in home["sections"]["COMPLETED"]])
+                self.assertEqual([row["id"] for row in client.get("/api/series?status=completed").json()], [first])
+                self.assertEqual(client.delete(f"/api/admin/series/{second}", headers=admin).status_code, 204)
+                cleaned = client.get("/api/admin/home", headers=admin).json()
+                self.assertEqual(cleaned["sections"]["HERO"]["seriesIds"], [first])
+                self.assertIsNone(cleaned["announcement"])
+            finally:
+                for series_id in ids:
+                    client.delete(f"/api/admin/series/{series_id}", headers=admin)
+                client.put("/api/admin/home", json=initial, headers=admin)
+
+    def test_manhwa_and_chapter_management(self):
+        with TestClient(app) as client:
+            with Session(engine) as db:
+                db.add(new_user("library-admin@example.test", "Admin", "Library-example-123!", "ADMIN"))
+                db.commit()
+            reply = client.post("/api/auth/mobile/signin", json={
+                "email": "library-admin@example.test", "password": "Library-example-123!",
+            })
+            admin = {"Authorization": f"Bearer {reply.json()['accessToken']}"}
+            reader = client.post("/api/auth/mobile/signup", json={
+                "email": "library-reader@example.test", "password": "Reader-example-123!", "name": "Reader",
+            })
+            reader_headers = {"Authorization": f"Bearer {reader.json()['accessToken']}"}
+            payload = {"title": "Library management", "description": "Available soon."}
+            self.assertEqual(client.post("/api/admin/series", json=payload, headers=reader_headers).status_code, 403)
+            created = client.post("/api/admin/series", json=payload, headers=admin)
+            self.assertEqual(created.status_code, 201, created.text)
+            series_id = created.json()["id"]
+            series_path = f"/api/series/{series_id}"
+            admin_path = f"/api/admin/series/{series_id}"
+            self.assertEqual(client.get(admin_path, headers=admin).json()["chapters"], [])
+            self.assertEqual(client.get(series_path).json()["description"], "Available soon.")
+            schedule_path = "/api/schedule"
+            admin_schedule = "/api/admin/schedule"
+            schedule = client.get(schedule_path)
+            self.assertEqual(schedule.headers["cache-control"], "no-store")
+            self.assertEqual(len(schedule.json()["days"]), 7)
+            for query in ("days=07", "days=31", "days=7&days=8", "unknown=7"):
+                self.assertEqual(client.get(f"{schedule_path}?{query}").status_code, 400)
+            today = date.fromisoformat(schedule.json()["from"])
+            tomorrow = (today + timedelta(days=1)).isoformat()
+            release = {"seriesId": series_id, "date": today.isoformat(), "description": "Chapter 1"}
+            self.assertEqual(client.get(admin_schedule, headers=reader_headers).status_code, 403)
+            self.assertEqual(client.post(admin_schedule, json=release, headers=reader_headers).status_code, 403)
+            created_release = client.post(admin_schedule, json=release, headers=admin)
+            self.assertEqual(created_release.status_code, 201, created_release.text)
+            scheduled = created_release.json()
+            release_path = f"{admin_schedule}/{scheduled['id']}"
+            self.assertEqual(client.get(admin_schedule, headers=admin).json(), [scheduled])
+            first_entry, = client.get(schedule_path).json()["days"][0]["items"]
+            self.assertEqual(first_entry["series"]["id"], series_id)
+            self.assertEqual(first_entry["description"], "Chapter 1")
+            self.assertEqual(client.put(release_path, json=release, headers=reader_headers).status_code, 403)
+            moved = client.put(release_path, json={**release, "date": tomorrow}, headers=admin)
+            self.assertEqual(moved.status_code, 200, moved.text)
+            engine.dispose()
+            days = client.get(f"{schedule_path}?days=30").json()["days"]
+            self.assertEqual(len(days), 30)
+            self.assertEqual(days[0]["items"], [])
+            self.assertEqual(days[1]["items"][0]["id"], scheduled["id"])
+            self.assertEqual(client.delete(release_path, headers=reader_headers).status_code, 403)
+            self.assertEqual(client.delete(release_path, headers=admin).status_code, 204)
+            self.assertEqual(client.get(schedule_path).json()["days"][1]["items"], [])
+            self.assertEqual(client.post(admin_schedule, json=release, headers=admin).status_code, 201)
+            self.assertEqual(client.post("/api/admin/series", json={
+                "title": "LIBRARY MANAGEMENT",
+            }, headers=admin).status_code, 409)
+
+            upload_path = "/api/admin/chapters"
+            page = {"pages": ("1.png", image("yellow"))}
+            chapter_fields = {"seriesId": series_id, "chapterNumber": "1"}
+            zero = image("red", "JPEG")
+            one = image("green", "WEBP")
+            two = image("blue")
+            ten = image("yellow")
+            invalid = client.post(upload_path, data=chapter_fields, headers=admin,
+                                  files=[("pages", ("0.jpg", zero)), ("pages", ("00.png", two))])
+            self.assertEqual(invalid.status_code, 400, invalid.text)
+            self.assertEqual(client.get(admin_path, headers=admin).json()["chapters"], [])
+            first = client.post(upload_path, data={"seriesId": series_id, "chapterNumber": "1"},
+                                files=[("pages", ("10.png", ten)), ("pages", ("2.png", two)),
+                                       ("pages", ("0.jpg", zero)), ("pages", ("1.webp", one))],
+                                headers=admin)
+            self.assertEqual(first.status_code, 201, first.text)
+            first_id = first.json()["id"]
+            first_path = f"/api/episodes/{first_id}"
+            published_pages = client.get(first_path).json()["pages"]
+            urls = [page["imageUrl"] for page in published_pages]
+            self.assertEqual([url.rsplit("/", 1)[-1] for url in urls],
+                             ["0.jpg", "1.webp", "2.png", "3.png"])
+            self.assertEqual([client.get(url).content for url in urls], [zero, one, two, ten])
+            first_image = urls[0]
+            self.assertEqual(client.delete(f"{upload_path}/{first_id}", headers=reader_headers).status_code, 403)
+            self.assertEqual(client.delete(admin_path).status_code, 401)
+            self.assertEqual(client.patch(admin_path, data={
+                "title": "Library management renamed", "description": "Updated description.",
+            }, headers=admin).status_code, 204)
+            self.assertEqual(client.get(series_path).json()["title"], "Library management renamed")
+            self.assertEqual(client.get(series_path).json()["description"], "Updated description.")
+            second = client.post(upload_path, data={"seriesId": series_id, "chapterNumber": "2"},
+                                 files=page, headers=admin)
+            self.assertEqual(second.status_code, 201, second.text)
+            second_id = second.json()["id"]
+            self.assertEqual([row["id"] for row in client.get(admin_path, headers=admin).json()["chapters"]],
+                             [second_id, first_id])
+            self.assertEqual(client.delete(f"{upload_path}/{first_id}", headers=admin).status_code, 204)
+            self.assertEqual(client.get(first_path).status_code, 404)
+            self.assertEqual(client.get(first_image).status_code, 404)
+            self.assertFalse((MEDIA / first_id).exists())
+            self.assertEqual(client.get(f"/api/episodes/series/{series_id}").json()[0]["id"], second_id)
+            self.assertEqual(client.delete(admin_path, headers=admin).status_code, 204)
+            self.assertEqual(client.get(admin_schedule, headers=admin).json(), [])
+            self.assertEqual(client.get(series_path).status_code, 404)
+            self.assertEqual(client.get(f"/api/episodes/{second_id}").status_code, 404)
+            self.assertFalse((MEDIA / second_id).exists())
+            self.assertEqual(client.post(upload_path, data={"seriesId": series_id, "chapterNumber": "3"},
+                                         files=page, headers=admin).status_code, 404)
+
+    def test_profile_prices_are_public_and_stream_to_readers(self):
+        path = "/api/profile/cosmetic-prices"
+        with TestClient(app) as client:
+            with Session(engine) as db:
+                db.add(new_user("shop-admin@example.test", "Admin", "Shop-example-123!", "ADMIN"))
+                db.commit()
+            reply = client.post("/api/auth/mobile/signin", json={
+                "email": "shop-admin@example.test", "password": "Shop-example-123!",
+            })
+            admin = {"Authorization": f"Bearer {reply.json()['accessToken']}"}
+            before = {item["id"]: item["price"] for item in client.get(path).json()}
+            for id in ["avatar.solar-king", "frame.hologram", "effect.samurai-fight", "background.cloud-guardian"]:
+                admin_path = f"/api/admin/cosmetic-prices/{id}"
+                self.assertIn(id, before)
+                self.assertEqual(client.patch(admin_path, json={"price": 0}).status_code, 401)
+                self.assertEqual(client.patch(admin_path, json={"price": 180}, headers=admin).status_code, 204)
+                self.assertEqual(client.patch(admin_path, json={"price": 0}, headers=admin).status_code, 204)
+            prices = {item["id"]: item["price"] for item in client.get(path).json()}
+            self.assertEqual(prices["avatar.solar-king"], 0)
+            self.assertEqual(prices["background.cloud-guardian"], 0)
+
+        async def check_stream():
+            disconnect = asyncio.Event()
+            received = []
+            status = []
+
+            async def receive():
+                await disconnect.wait()
+                return {"type": "http.disconnect"}
+
+            async def send(message):
+                if message["type"] == "http.response.start":
+                    status.append(message["status"])
+                if message["type"] != "http.response.body":
+                    return
+                data = message.get("body", b"")
+                if not data.startswith(b"data: "):
+                    return
+                rows = json.loads(data.removeprefix(b"data: "))
+                received.append({item["id"]: item["price"] for item in rows})
+                if len(received) == 1:
+                    await publish_price("background.cloud-guardian", Price(price=25))
+                else:
+                    disconnect.set()
+
+            await asyncio.wait_for(app({
+                "type": "http", "method": "GET", "path": f"{path}/stream",
+                "scheme": "http", "query_string": b"", "headers": [],
+            }, receive, send), timeout=3)
+            self.assertEqual(status, [200])
+            self.assertEqual([row["background.cloud-guardian"] for row in received], [0, 25])
+
+        asyncio.run(check_stream())
 
 
 if __name__ == "__main__":

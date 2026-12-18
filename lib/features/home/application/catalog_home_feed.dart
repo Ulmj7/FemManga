@@ -57,6 +57,7 @@ HomeFeedData resolveHomeFeed(CatalogRepository catalog) {
     state: feed.state,
     notesState: feed.notesState,
     previewPlaceholders: feed.previewPlaceholders,
+    display: feed.display,
   );
 }
 

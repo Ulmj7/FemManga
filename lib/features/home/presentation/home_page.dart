@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/catalog.dart';
 import '../../../core/catalog_loader.dart';
+import '../../../core/local_state.dart';
 import '../../../core/widgets/catalog_auto_refresh.dart';
 import '../../reader/reader_routes.dart';
 import '../../../core/home_feed_data.dart';
@@ -12,6 +13,7 @@ import '../../manga_detail/manga_detail_routes.dart';
 import '../../chat/chat_navigation.dart';
 import '../../profile/profile_navigation.dart';
 import '../application/ranking_provider.dart';
+import '../application/home_reading_progress.dart';
 import '../application/catalog_home_feed.dart';
 import '../application/trending_provider.dart';
 import '../application/home_comments_controller.dart';
@@ -119,17 +121,29 @@ class _CatalogHomeState extends ConsumerState<CatalogHome> {
     final loader = ref.watch(catalogLoaderProvider);
     final comments = ref.watch(homeCommentsControllerProvider);
     final profileChanges = watchProfileChanges(ref);
-    final currentUser =
-        ref.watch(currentAccountChatUserProvider) ??
-        readChatUser(ref, readCurrentUserId(ref));
-    final rankings = resolveRankings(catalog, ref.watch(rankingsProvider));
+    final account = ref.watch(currentAccountChatUserProvider);
+    final currentUser = account ?? readChatUser(ref, readCurrentUserId(ref));
+    final display = catalog.home.display;
+    final local = ref.watch(localStateProvider);
+    final rankings = display == null
+        ? resolveRankings(catalog, ref.watch(rankingsProvider))
+        : {
+            RankingPeriod.week: [
+              for (final item in display.topPicks)
+                RankingEntry(
+                  id: item.id,
+                  title: item.title,
+                  coverPath: item.posterAssetPath ?? '',
+                ),
+            ],
+          };
     final manga = catalog.featuredIds
         .map(catalog.find)
         .whereType<MangaDetailData>()
         .take(8);
     final search = widget.searchLocation, profile = widget.profileLocation;
     final screen = ListenableBuilder(
-      listenable: Listenable.merge([profileChanges, ?comments]),
+      listenable: Listenable.merge([profileChanges, ?comments, local]),
       builder: (context, _) {
         return HomeScreen(
           avatarPath:
@@ -148,6 +162,11 @@ class _CatalogHomeState extends ConsumerState<CatalogHome> {
                     )
                     .toList(),
           feed: resolveHomeFeed(catalog).copyWith(
+            continueReading: display == null
+                ? null
+                : display.continueReading
+                ? _continueReading(homeProgress(local, account?.id), catalog)
+                : const [],
             readerNotes: comments?.items,
             notesState: comments == null
                 ? null
@@ -185,6 +204,13 @@ class _CatalogHomeState extends ConsumerState<CatalogHome> {
           onMangaSelected: _openManga,
           onMangaCommentsSelected: _openMangaComments,
           onMangaHeroSelected: _openManga,
+          onContinueReading: (item) {
+            if (item.chapterId case final chapter?) {
+              context.push(ReaderRoutes.location(item.mangaId, chapter));
+            } else {
+              _openManga(item.mangaId);
+            }
+          },
           onSectionPressed: _openSection,
           onUserSelected: comments == null
               ? (id) => context.openChatUser(HomeRoutes.home, id)
@@ -203,4 +229,24 @@ class _CatalogHomeState extends ConsumerState<CatalogHome> {
           )
         : screen;
   }
+}
+
+List<ContinueReadingItem> _continueReading(
+  Iterable<ReadingCheckpoint> progress,
+  CatalogRepository catalog,
+) {
+  final history = progress.toList()
+    ..sort((first, second) => second.updatedAt.compareTo(first.updatedAt));
+  return [
+    for (final entry in history)
+      if (entry.progress < 1)
+        if (catalog.find(entry.mangaId) case final manga?)
+          ContinueReadingItem(
+            mangaId: manga.id,
+            title: manga.title,
+            posterAssetPath: manga.cover?.location,
+            chapterId: entry.chapterId,
+            progress: entry.progress.clamp(0.0, 1.0),
+          ),
+  ].take(10).toList();
 }

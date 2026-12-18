@@ -113,6 +113,7 @@ void main() {
       ProfileCosmeticType.nameplate,
       ProfileCosmeticType.profileFrame,
       ProfileCosmeticType.profileEffect,
+      ProfileCosmeticType.profileBackground,
     ]);
   });
 

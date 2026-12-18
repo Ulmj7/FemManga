@@ -16,26 +16,6 @@ abstract final class AppConfig {
         : 'https://api-dev.dollsmanga.mn/api',
   );
 
-  static const bool useMockAccountData = bool.fromEnvironment(
-    'DOLLS_MOCK_ACCOUNT_DATA',
-    defaultValue: true,
-  );
-
-  static const bool useMockCatalog = bool.fromEnvironment(
-    'DOLLS_MOCK_CATALOG',
-    defaultValue: false,
-  );
-
-  /// `true` selects the bundled chat samples instead of the chat API. The
-  /// rooms, history and posting need a Premium or staff account.
-  static const bool useMockData = bool.fromEnvironment(
-    'DOLLS_MOCK_DATA',
-    defaultValue: false,
-  );
-
-  /// Origin of the Doll's Manga web frontend. The API serves a few images (chat
-  /// room thumbnails such as `/images/...`) relative to it, not to the API.
-  /// Empty when unset: those images are then left out instead of guessed at.
   static const String webBaseUrl = String.fromEnvironment('WEB_BASE_URL');
 
   /// [webBaseUrl] as a validated origin, or `null` when it is unset.
@@ -85,7 +65,7 @@ abstract final class AppConfig {
     if (uri == null) {
       throw StateError(
         isLanDemo
-            ? 'Set API_BASE_URL to the computer’s LAN API URL, including its API prefix.'
+            ? 'Set API_BASE_URL to the local server URL, including its API prefix.'
             : 'API_BASE_URL must be a valid URL for $environment.',
       );
     }
@@ -96,15 +76,10 @@ abstract final class AppConfig {
             uri.host.startsWith('127.') ||
             uri.host == '::1' ||
             uri.host == '0.0.0.0' ||
-            uri.host == '10.0.2.2' ||
             uri.host == '10.0.3.2')) {
       throw StateError(
-        'Use the computer’s Wi-Fi or Ethernet IP in API_BASE_URL.',
+        'Use the computer’s network IP or Android Emulator’s 10.0.2.2 in API_BASE_URL.',
       );
-    }
-
-    if (isLanDemo && useMockCatalog) {
-      throw StateError('APP_ENV=lan requires DOLLS_MOCK_CATALOG=false.');
     }
 
     if (isProduction && uri.host.contains('api-dev.')) {

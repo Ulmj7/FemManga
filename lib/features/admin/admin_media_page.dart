@@ -1,9 +1,9 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 
 import '../../core/catalog.dart';
 import '../../core/network/api_failure.dart';
-import '../../core/network/profile_effect_prices.dart';
+import '../../core/network/profile_cosmetic_prices.dart';
 import 'admin_api.dart';
 
 class AdminMediaPage extends StatefulWidget {
@@ -26,7 +26,7 @@ class AdminMediaPage extends StatefulWidget {
 
 class _AdminMediaPageState extends State<AdminMediaPage> {
   Future<List<AdminReel>>? _reels;
-  Future<List<ProfileEffectPrice>>? _prices;
+  Future<List<ProfileCosmeticPrice>>? _prices;
   bool _saving = false;
 
   @override
@@ -37,7 +37,7 @@ class _AdminMediaPageState extends State<AdminMediaPage> {
 
   void _load() {
     if (widget.effects) {
-      _prices = widget.api.effectPrices();
+      _prices = widget.api.cosmeticPrices();
     } else {
       _reels = widget.api.reels(widget.accountId);
     }
@@ -73,14 +73,14 @@ class _AdminMediaPageState extends State<AdminMediaPage> {
     if (mounted && saved == true) setState(_load);
   }
 
-  Future<void> _editPrice(ProfileEffectPrice effect) async {
+  Future<void> _editPrice(ProfileCosmeticPrice effect) async {
     final price = await showDialog<int>(
       context: context,
       builder: (_) => _PriceEditor(effect: effect),
     );
     if (mounted && price != null && price != effect.price) {
       await _change(
-        () => widget.api.setEffectPrice(effect.id, price, widget.accountId),
+        () => widget.api.setCosmeticPrice(effect.id, price, widget.accountId),
       );
     }
   }
@@ -114,10 +114,18 @@ class _AdminMediaPageState extends State<AdminMediaPage> {
     },
   );
 
+  String _category(String id) => switch (id.split('.').first) {
+    'avatar' => 'Avatar decoration',
+    'frame' => 'Frame',
+    'effect' => 'Effect',
+    'background' => 'Background',
+    _ => 'Profile item',
+  };
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text(widget.effects ? 'Effect prices' : 'Manage Reels'),
+      title: Text(widget.effects ? 'Profile prices' : 'Manage Reels'),
       actions: [
         IconButton(
           tooltip: 'Refresh',
@@ -134,10 +142,13 @@ class _AdminMediaPageState extends State<AdminMediaPage> {
             child: widget.effects
                 ? _list(
                     future: _prices!,
-                    empty: 'No profile effects are available.',
+                    empty: 'No profile items are available.',
                     tile: (effect) => ListTile(
                       title: Text(effect.name),
-                      subtitle: Text('${effect.price} COIN'),
+                      subtitle: Text(
+                        '${_category(effect.id)} · '
+                        '${effect.price == 0 ? 'Free' : '${effect.price} COIN'}',
+                      ),
                       trailing: const Icon(Icons.edit_outlined),
                       onTap: _saving ? null : () => _editPrice(effect),
                     ),
@@ -191,7 +202,7 @@ class _AdminMediaPageState extends State<AdminMediaPage> {
 class _PriceEditor extends StatefulWidget {
   const _PriceEditor({required this.effect});
 
-  final ProfileEffectPrice effect;
+  final ProfileCosmeticPrice effect;
 
   @override
   State<_PriceEditor> createState() => _PriceEditorState();
@@ -229,6 +240,12 @@ class _PriceEditorState extends State<_PriceEditor> {
         onPressed: () => Navigator.pop(context),
         child: const Text('Cancel'),
       ),
+      TextButton(
+        onPressed: widget.effect.price == 0
+            ? null
+            : () => Navigator.pop(context, 0),
+        child: const Text('Make free'),
+      ),
       FilledButton(
         onPressed: () {
           if (_form.currentState!.validate()) {
@@ -259,7 +276,7 @@ class _ReelUpload extends StatefulWidget {
 class _ReelUploadState extends State<_ReelUpload> {
   final _caption = TextEditingController();
   String? _seriesId, _error;
-  XFile? _video;
+  PlatformFile? _video;
   bool _busy = false;
 
   @override
@@ -271,7 +288,10 @@ class _ReelUploadState extends State<_ReelUpload> {
   Future<void> _pick() async {
     setState(() => _busy = true);
     try {
-      final video = await ImagePicker().pickVideo(source: ImageSource.gallery);
+      final video = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: const ['mp4'],
+      );
       if (mounted && video != null) {
         setState(() {
           _video = video;
@@ -279,7 +299,7 @@ class _ReelUploadState extends State<_ReelUpload> {
         });
       }
     } catch (_) {
-      if (mounted) setState(() => _error = 'Could not open the video picker.');
+      if (mounted) setState(() => _error = 'Could not select a video file.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }

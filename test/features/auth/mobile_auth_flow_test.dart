@@ -132,7 +132,7 @@ void main() {
     await mount(tester, h);
     await login(tester);
     expect(find.text('Novelle Admin'), findsOneWidget);
-    expect(find.text('Reader catalog'), findsOneWidget);
+    expect(find.text('Manhwa'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Sign out'));
     await tester.pumpAndSettle();

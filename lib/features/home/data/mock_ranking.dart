@@ -46,7 +46,7 @@ class MockRanking {
     RankingEntry(
       id: 'time-whisper',
       title: 'Баяртай, Эрхи',
-      coverPath: 'assets/images/manga_detail/time_whisper/cover.webp',
+      coverPath: 'assets/images/manga_detail/time_whisper/background.png',
     ),
     RankingEntry(
       id: 'shadow-city',
@@ -89,7 +89,7 @@ class MockRanking {
     RankingEntry(
       id: 'time-whisper',
       title: 'Баяртай, Эрхи',
-      coverPath: 'assets/images/manga_detail/time_whisper/cover.webp',
+      coverPath: 'assets/images/manga_detail/time_whisper/background.png',
     ),
     RankingEntry(
       id: 'golden-crown',
@@ -152,7 +152,7 @@ class MockRanking {
     RankingEntry(
       id: 'time-whisper',
       title: 'Баяртай, Эрхи',
-      coverPath: 'assets/images/manga_detail/time_whisper/cover.webp',
+      coverPath: 'assets/images/manga_detail/time_whisper/background.png',
     ),
     RankingEntry(
       id: 'spring-letter',

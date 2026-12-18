@@ -115,6 +115,8 @@ class ApiSeries {
 
   MangaStatus get legacyStatus => status?.isCompleted == true
       ? MangaStatus.completed
+      : status?.id == 'hiatus'
+      ? MangaStatus.hiatus
       : status?.isDefault == true
       ? MangaStatus.ongoing
       : MangaStatus.incomplete;
@@ -198,6 +200,7 @@ class ApiSeries {
           : switch (legacyStatus) {
               MangaStatus.completed => feed.MangaStatus.completed,
               MangaStatus.ongoing => feed.MangaStatus.ongoing,
+              MangaStatus.hiatus => feed.MangaStatus.hiatus,
               MangaStatus.incomplete => feed.MangaStatus.incomplete,
             },
       statusName: status?.name,

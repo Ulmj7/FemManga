@@ -1,6 +1,6 @@
 import 'catalog_options.dart';
 
-enum MangaStatus { completed, incomplete, ongoing }
+enum MangaStatus { completed, incomplete, ongoing, hiatus }
 
 enum MangaGenre {
   fantasy,

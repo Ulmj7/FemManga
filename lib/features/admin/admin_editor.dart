@@ -1,41 +1,59 @@
-import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
+import 'dart:async';
 
-import '../../core/catalog.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
 import '../../core/network/api_failure.dart';
 import 'admin_api.dart';
+import 'chapter_folder.dart';
 
 class AdminEditor extends StatefulWidget {
   const AdminEditor({
     super.key,
     required this.api,
     required this.accountId,
+    this.seriesId,
     this.series,
+    this.chapter = false,
   });
 
   final AdminApi api;
   final String accountId;
-  final MangaDetailData? series;
+  final String? seriesId;
+  final AdminSeries? series;
+  final bool chapter;
 
   @override
   State<AdminEditor> createState() => _AdminEditorState();
 }
 
 class _AdminEditorState extends State<AdminEditor> {
-  final _picker = ImagePicker();
-  final _title = TextEditingController();
+  static const _imageExtensions = ['jpg', 'jpeg', 'png', 'webp'];
+  late final _title = TextEditingController(text: widget.series?.title);
   final _number = TextEditingController();
   final _chapterTitle = TextEditingController();
   late final _description = TextEditingController(
     text: widget.series?.description,
   );
-  List<XFile> _images = const [];
+  List<PlatformFile> _images = const [];
+  ChapterFolder? _folder;
+  double? _uploadProgress;
   String? _error;
   bool _busy = false;
+  static const _statuses = {
+    'ongoing': 'Ongoing',
+    'completed': 'Completed',
+    'hiatus': 'On hiatus',
+    'incomplete': 'Incomplete',
+  };
+  late String _status = widget.series?.status ?? 'ongoing';
   bool get _editing => widget.series != null;
 
   @override
   void dispose() {
+    unawaited(_folder?.discard());
     _title.dispose();
     _number.dispose();
     _chapterTitle.dispose();
@@ -43,20 +61,47 @@ class _AdminEditorState extends State<AdminEditor> {
     super.dispose();
   }
 
-  Future<void> _pick() async {
-    setState(() => _busy = true);
+  Future<void> _pick({bool folder = false}) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     try {
-      final images = _editing
-          ? [?(await _picker.pickImage(source: ImageSource.gallery))]
-          : await _picker.pickMultiImage();
-      if (mounted && images.isNotEmpty) {
+      final selection = folder ? await ChapterFolder.pick() : null;
+      final images = folder
+          ? selection?.pages ?? const <PlatformFile>[]
+          : widget.chapter
+          ? await FilePicker.pickFiles(
+              type: FileType.custom,
+              allowedExtensions: _imageExtensions,
+            )
+          : [
+              ?await FilePicker.pickFile(
+                type: FileType.custom,
+                allowedExtensions: _imageExtensions,
+              ),
+            ];
+      if (!mounted) {
+        await selection?.discard();
+        return;
+      }
+      if (images.isEmpty) return;
+      final previous = _folder;
+      setState(() {
+        _folder = selection;
+        _images = images;
+      });
+      await previous?.discard();
+    } catch (error) {
+      if (mounted) {
         setState(() {
-          _images = images;
-          _error = null;
+          _error = error is PlatformException && error.code == 'invalid_folder'
+              ? error.message
+              : folder
+              ? 'Could not read the chapter folder.'
+              : 'Could not select image files.';
         });
       }
-    } catch (_) {
-      if (mounted) setState(() => _error = 'Could not open the photo picker.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -65,9 +110,8 @@ class _AdminEditorState extends State<AdminEditor> {
   Future<void> _save() async {
     final title = _title.text.trim();
     final number = double.tryParse(_number.text.trim());
-    if (!_editing &&
-        (title.isEmpty ||
-            number == null ||
+    if (widget.chapter &&
+        (number == null ||
             !number.isFinite ||
             number < 0 ||
             number > 100000 ||
@@ -75,9 +119,13 @@ class _AdminEditorState extends State<AdminEditor> {
             _images.length > 500)) {
       setState(() {
         _error =
-            'Enter a series title, a chapter number from 0 to 100,000, '
+            'Enter a chapter number from 0 to 100,000 '
             'and choose 1–500 page images.';
       });
+      return;
+    }
+    if (!widget.chapter && title.isEmpty) {
+      setState(() => _error = 'Enter a manhwa title.');
       return;
     }
 
@@ -86,31 +134,46 @@ class _AdminEditorState extends State<AdminEditor> {
       _error = null;
     });
     try {
-      if (widget.series case final series?) {
+      String? id = widget.seriesId;
+      if (_editing) {
         await widget.api.edit(
-          seriesId: series.id,
+          seriesId: id!,
+          title: title,
           description: _description.text,
+          status: _status,
           cover: _images.firstOrNull,
           accountId: widget.accountId,
         );
-      } else {
+      } else if (widget.chapter) {
         await widget.api.upload(
-          seriesTitle: title,
+          seriesId: id!,
           chapterNumber: _number.text.trim(),
           chapterTitle: _chapterTitle.text.trim(),
           pages: _images,
           accountId: widget.accountId,
+          onProgress: (sent, total) {
+            if (mounted && total > 0) {
+              setState(() => _uploadProgress = sent / total);
+            }
+          },
+        );
+      } else {
+        id = await widget.api.createSeries(
+          title: title,
+          description: _description.text,
+          accountId: widget.accountId,
         );
       }
       if (!mounted) return;
-      Navigator.pop(context, true);
+      Navigator.pop(context, id);
     } catch (error) {
       if (mounted) {
         setState(() {
           _error = error is ApiFailure
               ? error.message
-              : 'Could not read the selected images.';
+              : 'Could not save. Check the selected images and try again.';
           _busy = false;
+          _uploadProgress = null;
         });
       }
     }
@@ -121,27 +184,52 @@ class _AdminEditorState extends State<AdminEditor> {
     canPop: !_busy,
     child: AlertDialog(
       scrollable: true,
-      title: Text(widget.series?.title ?? 'Upload a chapter'),
+      title: Text(
+        widget.chapter
+            ? 'Upload chapter'
+            : _editing
+            ? 'Edit manhwa'
+            : 'Add manhwa',
+      ),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (_editing)
-            TextField(
-              controller: _description,
-              enabled: !_busy,
-              decoration: const InputDecoration(labelText: 'Introduction'),
-              maxLength: 8000,
-              minLines: 3,
-              maxLines: 7,
-            )
-          else ...[
+          if (!widget.chapter) ...[
             TextField(
               controller: _title,
               enabled: !_busy,
-              decoration: const InputDecoration(labelText: 'Series title'),
+              decoration: const InputDecoration(labelText: 'Manhwa title'),
               maxLength: 150,
             ),
+            TextField(
+              controller: _description,
+              enabled: !_busy,
+              decoration: const InputDecoration(labelText: 'Description'),
+              maxLength: 8000,
+              minLines: 3,
+              maxLines: 7,
+            ),
+            if (_editing)
+              DropdownButtonFormField<String>(
+                initialValue: _statuses.containsKey(_status)
+                    ? _status
+                    : 'ongoing',
+                decoration: const InputDecoration(
+                  labelText: 'Publication status',
+                ),
+                items: [
+                  for (final status in _statuses.entries)
+                    DropdownMenuItem(
+                      value: status.key,
+                      child: Text(status.value),
+                    ),
+                ],
+                onChanged: _busy
+                    ? null
+                    : (value) => setState(() => _status = value!),
+              ),
+          ] else ...[
             TextField(
               controller: _number,
               enabled: !_busy,
@@ -159,18 +247,31 @@ class _AdminEditorState extends State<AdminEditor> {
               maxLength: 150,
             ),
           ],
-          OutlinedButton.icon(
-            onPressed: _busy ? null : _pick,
-            icon: const Icon(Icons.photo_library_outlined),
-            label: Text(_editing ? 'Choose cover' : 'Choose page images'),
-          ),
+          if (_editing || widget.chapter)
+            OutlinedButton.icon(
+              onPressed: _busy ? null : () => _pick(),
+              icon: const Icon(Icons.photo_library_outlined),
+              label: Text(_editing ? 'Choose cover' : 'Choose page images'),
+            ),
+          if (widget.chapter &&
+              !kIsWeb &&
+              defaultTargetPlatform == TargetPlatform.android)
+            OutlinedButton.icon(
+              onPressed: _busy ? null : () => _pick(folder: true),
+              icon: const Icon(Icons.folder_open_outlined),
+              label: const Text('Choose chapter folder'),
+            ),
           if (_images.isNotEmpty)
             Text(
               _editing
                   ? _images.single.name
                   : '${_images.length} pages selected',
             ),
-          if (_busy) const LinearProgressIndicator(),
+          if (_busy)
+            LinearProgressIndicator(
+              value: _uploadProgress == 1 ? null : _uploadProgress,
+            ),
+          if (_busy && _uploadProgress == 1) const Text('Validating pages…'),
           if (_error case final error?)
             Text(
               error,
@@ -185,7 +286,13 @@ class _AdminEditorState extends State<AdminEditor> {
         ),
         FilledButton(
           onPressed: _busy ? null : _save,
-          child: Text(_editing ? 'Save' : 'Publish'),
+          child: Text(
+            widget.chapter
+                ? 'Publish'
+                : _editing
+                ? 'Save'
+                : 'Create',
+          ),
         ),
       ],
     ),

@@ -37,16 +37,20 @@ typedef EpisodeLocation = ({String seriesId, String episodeId});
 final remoteEpisodeProvider = FutureProvider.autoDispose
     .family<MangaDetailData, EpisodeLocation>((ref, location) {
       ref.watch(catalogScopeProvider);
-      return ref
-          .watch(catalogLoaderProvider)!
-          .fetchEpisode(location.seriesId, location.episodeId);
+      final loader = ref.watch(catalogLoaderProvider)!;
+      if (ref.watch(catalogAutoRefreshProvider)) {
+        loader.retryEpisode(location.seriesId, location.episodeId);
+      }
+      return loader.fetchEpisode(location.seriesId, location.episodeId);
     }, retry: (_, _) => null);
 
 typedef EpisodeNumberLocation = ({String seriesId, num number});
 final remoteEpisodeNumberProvider = FutureProvider.autoDispose
     .family<MangaDetailData, EpisodeNumberLocation>((ref, location) {
       ref.watch(catalogScopeProvider);
-      return ref
-          .watch(catalogLoaderProvider)!
-          .fetchEpisodeByNumber(location.seriesId, location.number);
+      final loader = ref.watch(catalogLoaderProvider)!;
+      if (ref.watch(catalogAutoRefreshProvider)) {
+        loader.retryEpisodeNumber(location.seriesId, location.number);
+      }
+      return loader.fetchEpisodeByNumber(location.seriesId, location.number);
     }, retry: (_, _) => null);

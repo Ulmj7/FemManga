@@ -21,7 +21,7 @@ Widget? profileHeaderSection(
       nickname: view.nickname,
       bio: view.bio,
       avatarPath: view.avatarPath,
-      coverPath: view.coverPath,
+      coverPath: view.coverArtwork,
       decorationId: view.loadout.avatarDecorationId,
       presence: view.presence,
       isMe: view.isMe,

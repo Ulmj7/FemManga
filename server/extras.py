@@ -1,5 +1,6 @@
-"""Reel publishing and the shared prices for bundled profile effects."""
+"""Reel publishing and the shared prices for profile cosmetics."""
 
+import asyncio
 import json
 import math
 import shutil
@@ -10,7 +11,7 @@ from tempfile import TemporaryDirectory
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field, StrictBool
 from sqlalchemy import ForeignKey, func, select, tuple_
 from sqlalchemy.orm import Mapped, Session, mapped_column
@@ -22,11 +23,29 @@ from storage import Base, MEDIA, Series, User, engine, iso_now
 
 router = APIRouter(prefix="/api")
 MAX_VIDEO_SIZE = 100 * 1024 * 1024
-EFFECTS = {
+COSMETICS = {
+    "avatar.mad": ("Mad", 0),
+    "avatar.solar-king": ("Solar King", 120),
+    "avatar.portal-bros": ("Portal Bros", 150),
+    "avatar.shogun-lord": ("Lone Samurai", 200),
+    "avatar.haunted": ("Haunted", 180),
+    "avatar.love-beam": ("Love Beam", 150),
+    "avatar.money-neko": ("Money Neko", 200),
+    "avatar.sleepy-puppy": ("Sleepy Puppy", 150),
+    "avatar.holo-hud": ("Holo HUD", 220),
+    "avatar.boxer": ("Boxer", 180),
+    "frame.shinto-shrine": ("Shinto Shrine", 0),
+    "frame.solar-system": ("Solar System", 0),
+    "frame.hologram": ("Hologram", 0),
     "effect.hologram-sync": ("Hologram Sync", 0),
     "effect.shooting-stars": ("Meteor Shower", 0),
     "effect.samurai-fight": ("Samurai's Fight", 500),
+    "background.moonlit-heir": ("Moonlit Heir", 0),
+    "background.cloud-guardian": ("Cloud Guardian", 0),
+    "background.time-whisper": ("Time Whisper", 0),
 }
+EFFECTS = {key: value for key, value in COSMETICS.items() if key.startswith("effect.")}
+price_change = None
 
 
 class Reel(Base):
@@ -135,12 +154,13 @@ def store_reel(series_id, description, source):
     reels_dir = MEDIA / "reels"
     reels_dir.mkdir(exist_ok=True)
     with Session(engine) as db, TemporaryDirectory(dir=reels_dir) as staging:
-        if db.get(Series, series_id) is None:
-            raise HTTPException(404, "Series not found.")
         path = Path(staging) / "video.mp4"
         with path.open("wb") as output:
             shutil.copyfileobj(source, output)
         duration, width, height = probe_video(path)
+        db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        if db.get(Series, series_id) is None:
+            raise HTTPException(404, "Series not found.")
         reel_id = str(uuid4())
         destination = reels_dir / f"{reel_id}.mp4"
         db.add(Reel(id=reel_id, series_id=series_id, description=description, visible=True,
@@ -270,25 +290,86 @@ def set_visibility(reel_id: UUID, body: Visibility, db: Session = Depends(sessio
     db.commit()
 
 
+def list_prices(db, items):
+    stored = {row.id: row.price for row in db.scalars(select(EffectPrice))}
+    return [{"id": cosmetic_id, "name": name, "price": stored.get(cosmetic_id, default)}
+            for cosmetic_id, (name, default) in items.items()]
+
+
 @router.get("/profile/effect-prices")
 def effect_prices(db: Session = Depends(session)):
-    stored = {row.id: row.price for row in db.scalars(select(EffectPrice))}
-    return [{"id": effect_id, "name": name, "price": stored.get(effect_id, default)}
-            for effect_id, (name, default) in EFFECTS.items()]
+    return list_prices(db, EFFECTS)
+
+
+@router.get("/profile/cosmetic-prices")
+def cosmetic_prices(db: Session = Depends(session)):
+    return list_prices(db, COSMETICS)
+
+
+def current_prices():
+    with Session(engine) as db:
+        return list_prices(db, COSMETICS)
+
+
+def price_signal():
+    global price_change
+    if price_change is None:
+        price_change = asyncio.Event()
+    return price_change
+
+
+@router.get("/profile/cosmetic-prices/stream")
+async def stream_cosmetic_prices():
+    async def events():
+        previous = None
+        while True:
+            signal = price_signal()
+            prices = await run_in_threadpool(current_prices)
+            if previous != prices:
+                previous = prices
+                yield f"data: {json.dumps(prices)}\n\n"
+            try:
+                await asyncio.wait_for(signal.wait(), timeout=10)
+            except TimeoutError:
+                yield ": keepalive\n\n"
+
+    return StreamingResponse(events(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache"})
 
 
 class Price(BaseModel):
     price: int = Field(strict=True, ge=0, le=1_000_000)
 
 
+def save_price(cosmetic_id, amount):
+    with Session(engine) as db:
+        db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        price = db.get(EffectPrice, cosmetic_id)
+        if price is None:
+            db.add(EffectPrice(id=cosmetic_id, price=amount))
+        else:
+            price.price = amount
+        db.commit()
+
+
+async def publish_price(cosmetic_id, body):
+    global price_change
+    await run_in_threadpool(save_price, cosmetic_id, body.price)
+    previous = price_change
+    price_change = None
+    if previous is not None:
+        previous.set()
+
+
 @router.patch("/admin/effect-prices/{effect_id}", status_code=204, dependencies=[Depends(admin_user)])
-def set_price(effect_id: str, body: Price, db: Session = Depends(session)):
+async def set_price(effect_id: str, body: Price):
     if effect_id not in EFFECTS:
         raise HTTPException(404, "Profile effect not found.")
-    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
-    price = db.get(EffectPrice, effect_id)
-    if price is None:
-        db.add(EffectPrice(id=effect_id, price=body.price))
-    else:
-        price.price = body.price
-    db.commit()
+    await publish_price(effect_id, body)
+
+
+@router.patch("/admin/cosmetic-prices/{cosmetic_id}", status_code=204, dependencies=[Depends(admin_user)])
+async def set_cosmetic_price(cosmetic_id: str, body: Price):
+    if cosmetic_id not in COSMETICS:
+        raise HTTPException(404, "Profile cosmetic not found.")
+    await publish_price(cosmetic_id, body)

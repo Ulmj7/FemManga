@@ -47,11 +47,13 @@ void main() {
       final section = find.byWidgetPredicate(
         (w) => w is HomePosterSection && w.title == 'Сүүлд орсон бүлэг',
       );
-      await tester.ensureVisible(section);
-      await tester.pumpAndSettle();
-      await tester.tap(
-        find.descendant(of: section, matching: find.byType(TextButton)),
+      final more = find.descendant(
+        of: section,
+        matching: find.byType(TextButton),
       );
+      await Scrollable.ensureVisible(tester.element(more), alignment: 0.2);
+      await tester.pumpAndSettle();
+      await tester.tap(more);
       await tester.pumpAndSettle();
       final grid = tester.widget<SliverGrid>(
         find.byKey(const ValueKey('manhwa-grid')),

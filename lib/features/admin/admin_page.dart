@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -7,37 +9,40 @@ import '../../core/home_feed_data.dart';
 import '../auth/auth_navigation.dart';
 import 'admin_api.dart';
 import 'admin_editor.dart';
+import 'admin_home_page.dart';
 import 'admin_media_page.dart';
+import 'admin_schedule_page.dart';
+import 'admin_series_page.dart';
 
 class AdminPage extends ConsumerWidget {
   const AdminPage({super.key});
 
-  Future<void> _openEditor(
+  Future<void> _manage(
+    BuildContext context,
+    AdminApi api,
+    String accountId,
+    String seriesId,
+  ) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) =>
+          AdminSeriesPage(api: api, accountId: accountId, seriesId: seriesId),
+    ),
+  );
+
+  Future<void> _add(
     BuildContext context,
     WidgetRef ref,
     AdminApi api,
-    String accountId, {
-    MangaDetailData? series,
-  }) async {
-    final saved = await showDialog<bool>(
+    String accountId,
+  ) async {
+    final id = await showDialog<String>(
       context: context,
       barrierDismissible: false,
-      builder: (_) =>
-          AdminEditor(api: api, accountId: accountId, series: series),
+      builder: (_) => AdminEditor(api: api, accountId: accountId),
     );
-    if (!context.mounted || saved != true) return;
-    final loader = ref.read(catalogLoaderProvider);
-    if (series != null) loader?.retryDetail(series.id);
-    await loader?.refresh();
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            series == null ? 'Chapter published' : 'Series updated',
-          ),
-        ),
-      );
-    }
+    if (!context.mounted || id == null) return;
+    unawaited(ref.read(catalogLoaderProvider)?.refresh());
+    await _manage(context, api, accountId, id);
   }
 
   @override
@@ -68,9 +73,47 @@ class AdminPage extends ConsumerWidget {
             constraints: const BoxConstraints(maxWidth: 680),
             child: ListView.builder(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-              itemCount: manga.length + 1,
-              itemBuilder: (context, index) {
-                if (index > 0) {
+              itemCount: manga.length + 2,
+              itemBuilder: (_, index) {
+                if (index == 0) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (session.user case final user?)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: Text(user.email),
+                        ),
+                      ListTile(
+                        title: const Text('Manhwa'),
+                        trailing: loader == null
+                            ? null
+                            : IconButton(
+                                tooltip: 'Refresh catalog',
+                                onPressed: () => loader.refresh(),
+                                icon: const Icon(Icons.refresh),
+                              ),
+                      ),
+                      if (canEdit)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                          child: FilledButton.icon(
+                            onPressed: () => _add(context, ref, api, accountId),
+                            icon: const Icon(Icons.add),
+                            label: const Text('Add manhwa'),
+                          ),
+                        ),
+                      if (catalog.home.state == FeedState.loading)
+                        const LinearProgressIndicator(),
+                      if (loader?.homeError case final error?)
+                        ListTile(title: Text(error)),
+                      if (manga.isEmpty &&
+                          catalog.home.state == FeedState.ready)
+                        const ListTile(title: Text('No titles in the catalog')),
+                    ],
+                  );
+                }
+                if (index <= manga.length) {
                   final series = manga[index - 1];
                   final cover = series.cover;
                   return ListTile(
@@ -84,75 +127,68 @@ class AdminPage extends ConsumerWidget {
                                 const Icon(Icons.auto_stories_outlined),
                           ),
                     title: Text(series.title),
-                    trailing: canEdit ? const Icon(Icons.edit_outlined) : null,
+                    subtitle: canEdit ? const Text('Manage chapters') : null,
+                    trailing: canEdit ? const Icon(Icons.chevron_right) : null,
                     onTap: canEdit
-                        ? () => _openEditor(
-                            context,
-                            ref,
-                            api,
-                            accountId,
-                            series: series,
-                          )
+                        ? () => _manage(context, api, accountId, series.id)
                         : null,
                   );
                 }
+                if (!canEdit) return const SizedBox.shrink();
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (session.user case final user?)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: Text(user.email),
-                      ),
-                    if (canEdit)
-                      Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: FilledButton.icon(
-                          onPressed: () =>
-                              _openEditor(context, ref, api, accountId),
-                          icon: const Icon(Icons.upload_file_outlined),
-                          label: const Text('Upload chapter'),
-                        ),
-                      ),
-                    if (canEdit)
-                      for (final effects in [false, true])
-                        ListTile(
-                          leading: Icon(
-                            effects
-                                ? Icons.toll_outlined
-                                : Icons.video_library_outlined,
-                          ),
-                          title: Text(
-                            effects ? 'Effect prices' : 'Manage Reels',
-                          ),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => AdminMediaPage(
-                                api: api,
-                                accountId: accountId,
-                                series: manga,
-                                effects: effects,
-                              ),
-                            ),
-                          ),
-                        ),
+                    const Divider(height: 24),
                     ListTile(
-                      title: const Text('Reader catalog'),
-                      trailing: loader == null
-                          ? null
-                          : IconButton(
-                              tooltip: 'Refresh catalog',
-                              onPressed: () => loader.refresh(),
-                              icon: const Icon(Icons.refresh),
-                            ),
+                      leading: const Icon(Icons.calendar_month_outlined),
+                      title: const Text('Manage Schedule'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => AdminSchedulePage(
+                            api: api,
+                            accountId: accountId,
+                            manga: manga,
+                          ),
+                        ),
+                      ),
                     ),
-                    if (catalog.home.state == FeedState.loading)
-                      const LinearProgressIndicator(),
-                    if (loader?.homeError case final error?)
-                      ListTile(title: Text(error)),
-                    if (manga.isEmpty && catalog.home.state == FeedState.ready)
-                      const ListTile(title: Text('No titles in the catalog')),
+                    ListTile(
+                      leading: const Icon(Icons.dashboard_customize_outlined),
+                      title: const Text('Manage Home'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => AdminHomePage(
+                            api: api,
+                            accountId: accountId,
+                            manga: manga,
+                          ),
+                        ),
+                      ),
+                    ),
+                    for (final effects in [false, true])
+                      ListTile(
+                        leading: Icon(
+                          effects
+                              ? Icons.toll_outlined
+                              : Icons.video_library_outlined,
+                        ),
+                        title: Text(
+                          effects ? 'Profile prices' : 'Manage Reels',
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => AdminMediaPage(
+                              api: api,
+                              accountId: accountId,
+                              series: manga,
+                              effects: effects,
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
                 );
               },

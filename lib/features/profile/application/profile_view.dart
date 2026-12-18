@@ -1,3 +1,4 @@
+import '../data/profile_cosmetic_catalog.dart';
 import '../domain/profile_cosmetic.dart';
 import '../domain/profile_frame.dart';
 import '../domain/profile_privacy.dart';
@@ -78,6 +79,9 @@ class ProfileView {
 
   /// The background image they uploaded; null shows the plain default colour.
   final String? coverPath;
+  String? get coverArtwork =>
+      ProfileCosmeticCatalog.backgroundPath(loadout.profileBackgroundId) ??
+      coverPath;
   final ProfilePresence presence;
 
   /// When they registered in the app; null when unknown.

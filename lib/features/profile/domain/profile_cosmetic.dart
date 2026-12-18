@@ -5,6 +5,7 @@ enum ProfileCosmeticType {
   nameplate,
   profileFrame,
   profileEffect,
+  profileBackground,
 }
 
 enum ProfilePresence { active, disconnected, unknown }
@@ -31,18 +32,21 @@ class ProfileLoadout {
     this.nameplateId = 'nameplate.none',
     this.profileFrameId = 'frame.none',
     this.profileEffectId = 'effect.none',
+    this.profileBackgroundId = 'background.none',
   });
 
   final String avatarDecorationId;
   final String nameplateId;
   final String profileFrameId;
   final String profileEffectId;
+  final String profileBackgroundId;
 
   Set<String> get equippedIds => {
     avatarDecorationId,
     nameplateId,
     profileFrameId,
     profileEffectId,
+    profileBackgroundId,
   };
 
   String idFor(ProfileCosmeticType type) => switch (type) {
@@ -50,6 +54,7 @@ class ProfileLoadout {
     ProfileCosmeticType.nameplate => nameplateId,
     ProfileCosmeticType.profileFrame => profileFrameId,
     ProfileCosmeticType.profileEffect => profileEffectId,
+    ProfileCosmeticType.profileBackground => profileBackgroundId,
   };
 
   ProfileLoadout equip(ProfileCosmetic cosmetic) => ProfileLoadout(
@@ -65,6 +70,9 @@ class ProfileLoadout {
     profileEffectId: cosmetic.type == ProfileCosmeticType.profileEffect
         ? cosmetic.id
         : profileEffectId,
+    profileBackgroundId: cosmetic.type == ProfileCosmeticType.profileBackground
+        ? cosmetic.id
+        : profileBackgroundId,
   );
 
   Map<String, Object?> toJson() => {
@@ -72,6 +80,8 @@ class ProfileLoadout {
     'nameplate': nameplateId,
     'profileFrame': profileFrameId,
     'profileEffect': profileEffectId,
+    if (profileBackgroundId != 'background.none')
+      'profileBackground': profileBackgroundId,
   };
 
   factory ProfileLoadout.fromJson(Map<String, Object?> json) {
@@ -88,6 +98,8 @@ class ProfileLoadout {
       nameplateId: json['nameplate'] as String? ?? 'nameplate.none',
       profileFrameId: json['profileFrame'] as String? ?? 'frame.none',
       profileEffectId: json['profileEffect'] as String? ?? 'effect.none',
+      profileBackgroundId:
+          json['profileBackground'] as String? ?? 'background.none',
     );
   }
 }

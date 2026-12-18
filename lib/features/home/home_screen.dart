@@ -215,50 +215,119 @@ class _HomeScreenState extends State<HomeScreen> {
     final notesPlaceholders =
         placeholders ||
         (feed.notesState == FeedState.loading && feed.readerNotes.isEmpty);
+    final display = feed.display;
+    final hidden = display?.hiddenSections ?? const <String>{};
+    Widget posters(
+      HomeSection section,
+      String key,
+      String title,
+      List<MangaPreview> items, {
+      bool chapters = false,
+    }) => hidden.contains(key) || (!placeholders && items.isEmpty)
+        ? const SizedBox.shrink()
+        : HomePosterSection(
+            title: title,
+            items: items,
+            chapter: chapters,
+            onPreviewSelected: section == HomeSection.latestChapters
+                ? widget.onLatestChapterSelected
+                : null,
+            posterHeight: section == HomeSection.latestChapters ? 199 : 200,
+            placeholder: placeholders,
+            onSelected: _manga,
+            onMore: () => _openSection(section, title, items),
+          );
+
     return [
       if (feed.state == FeedState.error)
         HomeFeedError(message: widget.errorMessage, onRetry: widget.onRetry),
-      if (notesPlaceholders || feed.readerNotes.isNotEmpty)
-        ReaderNotesSection(
-          key: _notesKey,
-          autoplayEnabled:
-              widget.autoplayEnabled && _notesVisible && !_overlayOpen,
-          notes: feed.readerNotes,
-          placeholder: notesPlaceholders,
-          onNote: _note,
-          onUser: _user,
-        ),
-      ReaderNotesFooter(
-        errorMessage: widget.notesErrorMessage,
-        onRetry: widget.onNotesRetry,
-        onMore: widget.onMoreNotes,
-        loadingMore: widget.notesLoadingMore,
-      ),
-      if (placeholders || feed.latestChapters.isNotEmpty)
-        HomePosterSection(
-          title: 'Сүүлд орсон бүлэг',
-          items: feed.latestChapters,
-          chapter: feed.latestChapters.any((item) => item.chapterId != null),
-          onPreviewSelected: widget.onLatestChapterSelected,
-          posterHeight: 199,
-          placeholder: placeholders,
-          onSelected: _manga,
-          onMore: () => _openSection(
-            HomeSection.latestChapters,
-            'Сүүлд орсон бүлэг',
-            feed.latestChapters,
+      if (display?.announcement case final announcement?)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+          child: Card(
+            child: ListTile(
+              leading: const Icon(Icons.campaign_outlined),
+              title: Text(announcement.text),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => _manga(announcement.seriesId),
+            ),
           ),
         ),
-      RankingSection(entries: widget.rankings, onSelected: _manga),
-      if (placeholders || feed.completed.isNotEmpty)
+      if (display?.continueReading == true && feed.continueReading.isNotEmpty)
         HomePosterSection(
-          title: 'Дууссан',
-          items: feed.completed,
-          placeholder: placeholders,
+          title: 'Үргэлжлүүлэн унших',
+          items: [
+            for (final item in feed.continueReading)
+              MangaPreview(
+                id: item.mangaId,
+                title: item.title,
+                posterAssetPath: item.posterAssetPath,
+                chapterId: item.chapterId,
+                chapterLabel: '${(item.progress * 100).round()}%',
+              ),
+          ],
+          chapter: true,
           onSelected: _manga,
-          onMore: () =>
-              _openSection(HomeSection.completed, 'Дууссан', feed.completed),
+          onPreviewSelected: (preview) {
+            final item = feed.continueReading.firstWhere(
+              (item) =>
+                  item.mangaId == preview.id &&
+                  item.chapterId == preview.chapterId,
+            );
+            if (widget.onContinueReading case final open?) {
+              open(item);
+            } else {
+              _manga(item.mangaId);
+            }
+          },
         ),
+      if (display?.readerNotes != false) ...[
+        if (notesPlaceholders || feed.readerNotes.isNotEmpty)
+          ReaderNotesSection(
+            key: _notesKey,
+            autoplayEnabled:
+                widget.autoplayEnabled && _notesVisible && !_overlayOpen,
+            notes: feed.readerNotes,
+            placeholder: notesPlaceholders,
+            onNote: _note,
+            onUser: _user,
+          ),
+        ReaderNotesFooter(
+          errorMessage: widget.notesErrorMessage,
+          onRetry: widget.onNotesRetry,
+          onMore: widget.onMoreNotes,
+          loadingMore: widget.notesLoadingMore,
+        ),
+      ],
+      posters(
+        HomeSection.latestChapters,
+        'LATEST_CHAPTER',
+        'Сүүлд орсон бүлэг',
+        feed.latestChapters,
+        chapters: feed.latestChapters.any((item) => item.chapterId != null),
+      ),
+      if (display != null)
+        posters(
+          HomeSection.newReleases,
+          'NEW_RELEASE',
+          'Шинээр гарсан',
+          feed.newReleases,
+        ),
+      RankingSection(
+        entries: widget.rankings,
+        title: display == null
+            ? 'Долоо хоногийн шилдэг 5 манга'
+            : 'Novelle-ийн онцлох бүтээлүүд',
+        onSelected: _manga,
+      ),
+      if (display != null)
+        posters(
+          HomeSection.recommendations,
+          'RECOMMENDED',
+          'Санал болгох',
+          feed.recommendations,
+        ),
+      posters(HomeSection.completed, 'COMPLETED', 'Дууссан', feed.completed),
       SizedBox(height: 94 + MediaQuery.paddingOf(context).bottom),
     ];
   }

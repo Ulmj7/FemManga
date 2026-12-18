@@ -6,6 +6,7 @@ extension MangaStatusLabel on MangaStatus {
     MangaStatus.completed => 'Дууссан',
     MangaStatus.incomplete => 'Дуусаагүй',
     MangaStatus.ongoing => 'Үргэлжилж буй',
+    MangaStatus.hiatus => 'Түр зогссон',
   };
 }
 

@@ -137,7 +137,45 @@ abstract final class ProfileCosmeticCatalog {
       description: 'Самурай, тории хаалга, улаан нар, сэлэмний цавчилт профайл дээр 90% бүдэг харагдана. 10 секунд тутам давтагдана.',
       price: 500,
     ),
+    ProfileCosmetic(
+      id: 'background.none',
+      type: ProfileCosmeticType.profileBackground,
+      name: 'Энгийн',
+      description: 'Өөрийн дэвсгэр зураг.',
+      price: 0,
+    ),
+    ProfileCosmetic(
+      id: 'background.moonlit-heir',
+      type: ProfileCosmeticType.profileBackground,
+      name: 'Moonlit Heir',
+      description: 'Moonlit Heir profile background.',
+      price: 0,
+    ),
+    ProfileCosmetic(
+      id: 'background.cloud-guardian',
+      type: ProfileCosmeticType.profileBackground,
+      name: 'Cloud Guardian',
+      description: 'Cloud Guardian profile background.',
+      price: 0,
+    ),
+    ProfileCosmetic(
+      id: 'background.time-whisper',
+      type: ProfileCosmeticType.profileBackground,
+      name: 'Time Whisper',
+      description: 'Time Whisper profile background.',
+      price: 0,
+    ),
   ];
+
+  static String? backgroundPath(String id) => switch (id) {
+    'background.moonlit-heir' =>
+      'assets/images/manga_detail/moonlit_heir/background.png',
+    'background.cloud-guardian' =>
+      'assets/images/manga_detail/cloud_guardian/background.png',
+    'background.time-whisper' =>
+      'assets/images/manga_detail/time_whisper/background.png',
+    _ => null,
+  };
 
   static List<ProfileCosmetic> ofType(ProfileCosmeticType type) =>
       items.where((item) => item.type == type).toList(growable: false);

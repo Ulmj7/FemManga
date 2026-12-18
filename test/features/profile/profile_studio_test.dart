@@ -1,10 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:dio/dio.dart';
 import 'package:dollsmanga_mobile_app/core/local_state.dart';
-import 'package:dollsmanga_mobile_app/core/network/profile_effect_prices.dart';
+import 'package:dollsmanga_mobile_app/core/network/profile_cosmetic_prices.dart';
 import 'package:dollsmanga_mobile_app/core/theme/app_theme.dart';
 import 'package:dollsmanga_mobile_app/features/chat/data/mock_chat_repository.dart';
 import 'package:dollsmanga_mobile_app/features/chat/domain/chat_repository.dart';
@@ -42,6 +43,7 @@ Future<ProfileController> _open(
   bool reduced = true,
   Future<String?> Function()? pickAvatar,
   Dio? priceClient,
+  bool livePrices = false,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -76,7 +78,9 @@ Future<ProfileController> _open(
       child: ProviderScope(
         overrides: [
           if (priceClient != null)
-            profileEffectClientProvider.overrideWithValue(priceClient),
+            profileCosmeticClientProvider.overrideWithValue(priceClient),
+          if (livePrices)
+            profileCosmeticLiveUpdatesProvider.overrideWithValue(true),
           profileSectionsProvider.overrideWithValue({
             ...profileSections,
             'studio-marker': (_, context) =>
@@ -156,13 +160,66 @@ class _EmptyProfiles implements ProfileRepository {
 }
 
 void main() {
+  testWidgets(
+    'a live background price becomes free and equips without charging',
+    (tester) async {
+      const id = 'background.cloud-guardian';
+      var price = 100;
+      List<Map<String, Object>> prices() => [
+        {'id': id, 'name': 'Cloud Guardian', 'price': price},
+      ];
+      final events = StreamController<Uint8List>();
+      final client = Dio(BaseOptions(baseUrl: 'http://example.test/api/'))
+        ..httpClientAdapter = AuthAdapter((request) {
+          if (request.path.endsWith('/stream')) {
+            return ResponseBody(
+              events.stream,
+              200,
+              headers: {
+                Headers.contentTypeHeader: ['text/event-stream'],
+              },
+            );
+          }
+          return authReply(prices());
+        });
+      addTearDown(client.close);
+      final controller = await _open(
+        tester,
+        priceClient: client,
+        livePrices: true,
+      );
+      await _select(tester, ProfileCosmeticType.profileBackground, id);
+      expect(find.text('Авах · 100 COIN'), findsOneWidget);
+
+      price = 0;
+      events.add(
+        Uint8List.fromList(utf8.encode('data: ${jsonEncode(prices())}\n\n')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Авах · 100 COIN'), findsNothing);
+      await tester.tap(find.byKey(_apply));
+      await tester.pumpAndSettle();
+      final saved = controller.stateFor('alice');
+      expect(saved.coins, 2500);
+      expect(saved.owns(id), isTrue);
+      expect(saved.loadout.profileBackgroundId, id);
+      expect(
+        ProfileLoadout.fromJson(saved.loadout.toJson()).profileBackgroundId,
+        id,
+      );
+      await tester.pumpWidget(const SizedBox());
+      unawaited(events.close());
+      await tester.pump();
+    },
+  );
+
   testWidgets('a changed server effect price is shown before charging coins', (
     tester,
   ) async {
     var price = 75;
     final client = Dio(BaseOptions(baseUrl: 'http://example.test/api/'))
       ..httpClientAdapter = AuthAdapter((request) {
-        expect(request.path, 'profile/effect-prices');
+        expect(request.path, 'profile/cosmetic-prices');
         return authReply([
           {
             'id': 'effect.samurai-fight',

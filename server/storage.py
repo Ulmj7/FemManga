@@ -1,7 +1,8 @@
+import logging
 import os
 import re
 import shutil
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
@@ -13,10 +14,12 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 DATA = Path(os.environ.get("NOVELLE_DATA_DIR", Path(__file__).parent / "data")).resolve()
 MEDIA = DATA / "media"
 MEDIA.mkdir(parents=True, exist_ok=True)
-engine = create_engine("sqlite:///" + str(DATA / "novelle.sqlite3"), connect_args={"timeout": 30})
 MAX_PAGES = 500
 MAX_BYTES = 500 * 1024 * 1024
 FORMATS = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}
+
+
+engine = create_engine("sqlite:///" + str(DATA / "novelle.sqlite3"), connect_args={"timeout": 30})
 
 
 @event.listens_for(engine, "connect")
@@ -58,6 +61,7 @@ class Series(Base):
     title: Mapped[str]
     description: Mapped[str] = mapped_column(default="")
     cover_version: Mapped[str | None]
+    status_key: Mapped[str] = mapped_column(default="ongoing", server_default="ongoing")
 
 
 class Chapter(Base):
@@ -71,8 +75,38 @@ class Chapter(Base):
     pages: Mapped[list] = mapped_column(JSON)
 
 
+class ScheduledRelease(Base):
+    __tablename__ = "scheduled_releases"
+    id: Mapped[str] = mapped_column(primary_key=True)
+    series_id: Mapped[str] = mapped_column(ForeignKey("series.id", ondelete="CASCADE"), index=True)
+    release_date: Mapped[date] = mapped_column(index=True)
+    description: Mapped[str]
+
+
 class DuplicateChapter(Exception):
     pass
+
+
+class DuplicateSeries(Exception):
+    pass
+
+
+class MissingSeries(Exception):
+    pass
+
+
+def series_by_title(db, title):
+    return db.scalar(select(Series).where(Series.name_key == title.casefold()))
+
+
+def remove_media(path):
+    try:
+        if path.is_dir():
+            shutil.rmtree(path)
+        else:
+            path.unlink(missing_ok=True)
+    except OSError:
+        logging.getLogger(__name__).exception("Could not remove unpublished media %s", path)
 
 
 def natural_key(name):
@@ -84,19 +118,19 @@ def natural_key(name):
 
 def inspect_image(source):
     try:
-        probe = Image.open(source)
-        width, height = probe.size
-        extension = FORMATS.get(probe.format)
-        if not extension or width * height > 40_000_000 or getattr(probe, "n_frames", 1) != 1:
-            raise ValueError("Use static JPEG, PNG, or WebP images under 40 megapixels.")
-        probe.verify()
+        with Image.open(source) as probe:
+            width, height = probe.size
+            extension = FORMATS.get(probe.format)
+            if not extension or width * height > 40_000_000 or getattr(probe, "n_frames", 1) != 1:
+                raise ValueError("Use static JPEG, PNG, or WebP images under 40 megapixels.")
+            probe.load()
     except (OSError, SyntaxError, Image.DecompressionBombError) as error:
         raise ValueError("The image could not be read.") from error
     source.seek(0)
     return width, height, extension
 
 
-def update_series(series_id, description, cover):
+def update_series(series_id, description, cover, *, title=None, status=None):
     with TemporaryDirectory(dir=MEDIA) as staging, Session(engine) as db:
         cover_version = None
         if cover is not None:
@@ -109,8 +143,17 @@ def update_series(series_id, description, cover):
         series = db.get(Series, series_id)
         if series is None:
             return False
+        if title is not None:
+            duplicate = series_by_title(db, title)
+            if duplicate is not None and duplicate.id != series_id:
+                raise DuplicateSeries
+            series.title = title
+            series.name_key = title.casefold()
+        if status is not None:
+            series.status_key = status
         series.description = description
         destination = None
+        old_cover = series.cover_version
         if cover_version:
             series.cover_version = cover_version
             covers = MEDIA / "covers"
@@ -123,19 +166,29 @@ def update_series(series_id, description, cover):
             if destination:
                 destination.unlink()
             raise
+        if destination and old_cover:
+            remove_media(MEDIA / "covers" / f"{old_cover}.webp")
         return True
 
 
-def publish(title, number, chapter_title, sources, *, replace_existing=False):
+def publish(title, number, chapter_title, sources, *, replace_existing=False, series_id=None):
     if not 1 <= len(sources) <= MAX_PAGES:
         raise ValueError(f"Choose between 1 and {MAX_PAGES} page images.")
     chapter_id = str(uuid4())
     destination = MEDIA / chapter_id
     pages = []
     total = 0
+    ordered = sorted(sources, key=lambda entry: natural_key(entry[0]))
+    page_numbers = set()
     with TemporaryDirectory(dir=MEDIA) as staging:
         staged = Path(staging)
-        for index, (name, source) in enumerate(sorted(sources, key=lambda entry: natural_key(entry[0])), 1):
+        for index, (name, source) in enumerate(ordered):
+            stem = Path(name).stem
+            if stem.isdecimal():
+                page_number = int(stem)
+                if page_number in page_numbers:
+                    raise ValueError(f"More than one file uses page number {page_number}.")
+                page_numbers.add(page_number)
             source.seek(0, os.SEEK_END)
             total += source.tell()
             if total > MAX_BYTES:
@@ -145,7 +198,7 @@ def publish(title, number, chapter_title, sources, *, replace_existing=False):
             try:
                 width, height, extension = inspect_image(source)
             except ValueError as error:
-                raise ValueError(f"Page {index}: {error}") from error
+                raise ValueError(f"Page {name or index + 1}: {error}") from error
             filename = f"{index}.{extension}"
             with (staged / filename).open("wb") as output:
                 shutil.copyfileobj(source, output)
@@ -160,9 +213,11 @@ def publish(title, number, chapter_title, sources, *, replace_existing=False):
         # cannot create duplicate chapters or replace already published pages.
         with Session(engine) as db:
             db.connection().exec_driver_sql("BEGIN IMMEDIATE")
-            series = db.scalar(select(Series).where(Series.name_key == title.casefold()))
+            series = db.get(Series, series_id) if series_id else series_by_title(db, title)
             published_at = iso_now()
             if series is None:
+                if series_id:
+                    raise MissingSeries
                 series = Series(id=str(uuid4()), name_key=title.casefold(), title=title)
                 db.add(series)
                 db.flush()
@@ -187,3 +242,10 @@ def publish(title, number, chapter_title, sources, *, replace_existing=False):
 
 
 Base.metadata.create_all(engine)
+
+# Older LAN libraries already have a series table.
+with engine.begin() as connection:
+    connection.exec_driver_sql("BEGIN IMMEDIATE")
+    columns = {row[1] for row in connection.exec_driver_sql("PRAGMA table_info(series)")}
+    if "status_key" not in columns:
+        connection.exec_driver_sql("ALTER TABLE series ADD COLUMN status_key TEXT NOT NULL DEFAULT 'ongoing'")

@@ -6,8 +6,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/app_theme.dart';
 import '../../core/catalog.dart';
+import '../../core/catalog_loader.dart';
 import '../../core/network/api_failure.dart';
 import '../../core/widgets.dart';
+import '../../core/widgets/catalog_auto_refresh.dart';
 import '../manga_detail/manga_detail_routes.dart';
 import '../reader/reader_routes.dart';
 import 'application/schedule_providers.dart';
@@ -117,7 +119,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       '${date.day.toString().padLeft(2, '0')}';
 
   Future<void> _reload() async {
-    ref.invalidate(scheduleProvider);
+    if (!ref.read(scheduleProvider).isLoading) {
+      ref.invalidate(scheduleProvider);
+    }
     try {
       await ref.read(scheduleProvider.future);
     } catch (_) {
@@ -177,7 +181,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         _section == CalendarSection.schedule ||
         _section == CalendarSection.latestChapters;
 
-    return Scaffold(
+    final view = Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
         child: RefreshIndicator(
@@ -314,6 +318,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         ),
       ),
     );
+    return remote != null && ref.watch(catalogAutoRefreshProvider)
+        ? CatalogAutoRefresh(onRefresh: _reload, child: view)
+        : view;
   }
 }
 

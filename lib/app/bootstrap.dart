@@ -10,11 +10,12 @@ import '../core/catalog.dart';
 import '../core/catalog_loader.dart';
 import '../core/network/api_client.dart';
 import '../core/network/api_failure.dart';
-import '../core/network/profile_effect_prices.dart';
+import '../core/network/profile_cosmetic_prices.dart';
 import '../features/profile/application/account_controller.dart';
 import '../features/profile/application/bookmarks_controller.dart';
 import '../features/profile/data/api_account_repository.dart';
-import '../features/profile/data/mock_account_repository.dart';
+import '../features/profile/data/bundled_cosmetics_repository.dart';
+import '../features/profile/data/local_account_repository.dart';
 import '../features/profile/domain/account_profile.dart';
 import '../features/profile/domain/account_repository.dart';
 import '../features/rank/domain/rank_user.dart';
@@ -30,6 +31,7 @@ import '../features/profile/application/profile_controller.dart';
 import '../features/calendar/application/schedule_providers.dart';
 import '../features/calendar/data/api_schedule_repository.dart';
 import '../features/home/application/trending_provider.dart';
+import '../features/home/application/home_reading_progress.dart';
 import '../features/home/data/api_trending_repository.dart';
 import '../features/home/application/home_comments_controller.dart';
 import '../features/home/data/api_home_comments_repository.dart';
@@ -37,15 +39,13 @@ import '../features/rank/application/rank_providers.dart';
 import '../features/rank/data/api_rank_repository.dart';
 import '../core/local_state.dart';
 import '../features/chat/application/chat_controller.dart';
-import '../features/chat/data/mock_chat_repository.dart';
+import '../features/chat/data/empty_chat_repository.dart';
 import '../features/chat/domain/chat_repository.dart';
 import '../features/manga/data/api_manga_repository.dart';
-import '../features/manga/data/mock_manga_repository.dart';
 import '../features/manga/manga_module.dart';
 import '../firebase_options.dart';
 import 'app_config.dart';
 import 'app_modules.dart';
-import 'catalog/manga_catalog_bridge.dart';
 import 'community_services.dart';
 import 'dolls_app.dart';
 
@@ -85,33 +85,35 @@ Future<void> bootstrap() async {
     platform: MobilePlatform.current,
   );
   await auth.restore();
+  if (AppConfig.isLanDemo) {
+    state.addCheckpointListener((checkpoint) {
+      if (auth.user?.id case final account?) {
+        recordHomeProgress(state, account, checkpoint);
+      }
+    });
+  }
   final authSession = AuthSession(state, mobileAuth: auth);
 
   final contentClient = createApiDio(AppConfig.apiBaseUrl);
   authenticateApiDio(contentClient, auth, optional: true);
-  final liveCatalog = AppConfig.useMockCatalog
-      ? null
-      : ApiMangaRepository(
-          client: contentClient,
-          authenticatedClient: auth.client,
-          publicClient: createApiDio(AppConfig.apiBaseUrl),
-          liveRefresh: AppConfig.isLanDemo,
-        );
-  // Reading history, chapter audio, comments and chat. Comments, history and
-  // audio name series and chapters by the server's ids, so they are connected
-  // only to the live catalogue; the bundled demo keeps them offline.
+  final liveCatalog = ApiMangaRepository(
+    client: contentClient,
+    authenticatedClient: auth.client,
+    publicClient: createApiDio(AppConfig.apiBaseUrl),
+    liveRefresh: AppConfig.isLanDemo,
+  );
   final services = CommunityServices.connect(
     optional: contentClient,
     authenticated: auth.client,
     public: createApiDio(AppConfig.apiBaseUrl),
     local: state,
     currentUserId: () => auth.user?.id,
-    content: liveCatalog != null,
-    chat: !AppConfig.useMockData,
+    content: true,
+    chat: !AppConfig.isLanDemo,
     webOrigin: AppConfig.webOrigin,
   );
-  final AccountRepository accountRepository = AppConfig.useMockAccountData
-      ? MockAccountRepository(
+  final AccountRepository accountRepository = AppConfig.isLanDemo
+      ? LocalAccountRepository(
           local: state,
           identity: () {
             final user = auth.user;
@@ -129,9 +131,9 @@ Future<void> bootstrap() async {
   final account = AccountController(
     accountRepository,
     onAccessChanged: () {
-      if (!accountRepository.isMock) {
-        liveCatalog?.resetForSession();
-        if (liveCatalog != null) unawaited(liveCatalog.refresh());
+      if (!AppConfig.isLanDemo) {
+        liveCatalog.resetForSession();
+        unawaited(liveCatalog.refresh());
       }
     },
   );
@@ -153,22 +155,19 @@ Future<void> bootstrap() async {
     if (authVersion != auth.sessionVersion) {
       authVersion = auth.sessionVersion;
       bindAccount();
-      liveCatalog?.resetForSession();
-      if (liveCatalog != null) unawaited(liveCatalog.refresh());
+      liveCatalog.resetForSession();
+      unawaited(liveCatalog.refresh());
     }
   });
 
   final modules = AppModules(
     auth: AuthModule.connected(auth),
-    manga: MangaModule(repository: liveCatalog ?? const MockMangaRepository()),
+    manga: MangaModule(repository: liveCatalog),
   );
 
-  final catalog = liveCatalog == null
-      ? await loadCatalog(modules.manga.repository)
-      : liveCatalog.snapshot;
-  if (liveCatalog != null) unawaited(liveCatalog.refresh());
-
-  final ChatRepository chatRepository = services.chat ?? MockChatRepository();
+  unawaited(liveCatalog.refresh());
+  final ChatRepository chatRepository =
+      services.chat ?? const EmptyChatRepository();
 
   final chatController = ChatController(chatRepository, localState: state);
 
@@ -184,9 +183,11 @@ Future<void> bootstrap() async {
         if (AppConfig.isLanDemo)
           adminApiProvider.overrideWithValue(AdminApi(auth.client)),
         if (AppConfig.isLanDemo)
-          profileEffectClientProvider.overrideWithValue(
+          profileCosmeticClientProvider.overrideWithValue(
             createApiDio(AppConfig.apiBaseUrl),
           ),
+        if (AppConfig.isLanDemo)
+          profileCosmeticLiveUpdatesProvider.overrideWithValue(true),
         currentAccountChatUserProvider.overrideWith((ref) {
           void changed() => ref.invalidateSelf();
           auth.addListener(changed);
@@ -212,7 +213,6 @@ Future<void> bootstrap() async {
           (ref) => ref.watch(currentAccountChatUserProvider)?.id ?? 'you',
         ),
         catalogProvider.overrideWith((ref) {
-          if (liveCatalog == null) return catalog;
           void changed() => ref.invalidateSelf();
           liveCatalog.addListener(changed);
           ref.onDispose(() => liveCatalog.removeListener(changed));
@@ -221,28 +221,21 @@ Future<void> bootstrap() async {
         rankRepositoryProvider.overrideWithValue(
           ApiRankRepository(createApiDio(AppConfig.apiBaseUrl)),
         ),
-        // Like comments and history, the schedule names series by the
-        // server's ids, so the bundled demo keeps its own weekday schedule.
-        if (liveCatalog != null)
-          scheduleRepositoryProvider.overrideWithValue(
-            ApiScheduleRepository(createApiDio(AppConfig.apiBaseUrl)),
-          ),
-        // The mock ranking names demo ids that the live catalogue does not
-        // have, so the live Top 10 replaces it with the catalogue.
-        if (liveCatalog != null)
-          trendingRepositoryProvider.overrideWithValue(
-            ApiTrendingRepository(createApiDio(AppConfig.apiBaseUrl)),
-          ),
-        if (liveCatalog != null)
-          homeCommentsRepositoryProvider.overrideWithValue(
-            ApiHomeCommentsRepository(createApiDio(AppConfig.apiBaseUrl)),
-          ),
+        scheduleRepositoryProvider.overrideWithValue(
+          ApiScheduleRepository(createApiDio(AppConfig.apiBaseUrl)),
+        ),
+        trendingRepositoryProvider.overrideWithValue(
+          ApiTrendingRepository(createApiDio(AppConfig.apiBaseUrl)),
+        ),
+        homeCommentsRepositoryProvider.overrideWithValue(
+          ApiHomeCommentsRepository(createApiDio(AppConfig.apiBaseUrl)),
+        ),
+        profileRepositoryProvider.overrideWithValue(
+          const BundledCosmeticsRepository(),
+        ),
         rankOwnAccountProvider.overrideWith((ref) {
           final data = ref.watch(accountSnapshotProvider);
-          if (accountRepository.isMock ||
-              data == null ||
-              data.points == null ||
-              data.level == null) {
+          if (data == null || data.points == null || data.level == null) {
             return null;
           }
           return RankUser(
@@ -260,7 +253,6 @@ Future<void> bootstrap() async {
         catalogLoaderProvider.overrideWithValue(liveCatalog),
         catalogAutoRefreshProvider.overrideWithValue(AppConfig.isLanDemo),
         catalogScopeProvider.overrideWith((ref) {
-          if (liveCatalog == null) return 0;
           void changed() => ref.invalidateSelf();
           liveCatalog.addListener(changed);
           ref.onDispose(() => liveCatalog.removeListener(changed));

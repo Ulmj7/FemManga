@@ -53,7 +53,7 @@ class ChatListPage extends ConsumerWidget {
             return live == null
                 ? const EmptyState(
                     'Чат хоосон байна',
-                    'Mock өгөгдөл ачаалагдаагүй. Backend холбогдоогүй.',
+                    'Одоогоор нээлттэй коммунити алга.',
                     icon: Icons.chat_bubble_outline,
                   )
                 : Center(

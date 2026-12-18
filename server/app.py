@@ -1,25 +1,43 @@
 import math
 import re
-from uuid import UUID
+from datetime import datetime, timedelta
+from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
-from sqlalchemy import select
+from pydantic import BaseModel
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 from starlette.datastructures import UploadFile
 from starlette.concurrency import run_in_threadpool
 
 from auth import admin_user, router as auth_router
-from extras import router as extras_router
-from storage import MEDIA, MAX_BYTES, MAX_PAGES, Chapter, DuplicateChapter, Series, engine, publish, update_series
+from extras import Reel, ReelLike, ReelView, router as extras_router
+from home_layout import curate, remove_series_from_layout, router as home_router
+from release_schedule import router as schedule_router
+from storage import (
+    MEDIA, MAX_BYTES, MAX_PAGES, Chapter, DuplicateChapter, DuplicateSeries, ScheduledRelease,
+    MissingSeries, Series, engine, publish, remove_media, series_by_title, update_series,
+)
 
 app = FastAPI(title="Novelle LAN")
 app.include_router(auth_router)
 app.include_router(extras_router)
+app.include_router(home_router)
+app.include_router(schedule_router)
 
-STATUS = {"id": "ongoing", "name": "Ongoing", "color": "#777777",
-          "sortOrder": 0, "isDefault": True, "isCompleted": False}
+STATUSES = {
+    key: {"id": key, "name": label, "color": color, "sortOrder": index,
+          "isDefault": key == "ongoing", "isCompleted": key == "completed"}
+    for index, (key, label, color) in enumerate([
+        ("ongoing", "Ongoing", "#777777"),
+        ("completed", "Completed", "#61A983"),
+        ("hiatus", "On hiatus", "#BA8138"),
+        ("incomplete", "Incomplete", "#7188A2"),
+    ])
+}
 
 
 @app.exception_handler(HTTPException)
@@ -46,7 +64,7 @@ def series_json(request, row, cover=None):
         thumbnail = str(request.url_for("series_cover", series_id=row.id, version=row.cover_version))
     else:
         thumbnail = media_url(request, cover.id, "cover.webp") if cover else ""
-    return {"id": row.id, "title": row.title, "status": STATUS, "genres": [],
+    return {"id": row.id, "title": row.title, "status": STATUSES[row.status_key], "genres": [],
             "description": row.description, "thumbnail": thumbnail, "chatEnabled": False}
 
 
@@ -70,9 +88,11 @@ def chapters_for(db, series_id):
                       .order_by(Chapter.number.desc())).all()
 
 
-def series_list(request, db):
+def series_list(request, db, *, chapters=None):
     covers = {}
-    for chapter in db.scalars(select(Chapter).order_by(Chapter.number)):
+    if chapters is None:
+        chapters = db.scalars(select(Chapter).order_by(Chapter.number))
+    for chapter in chapters:
         covers.setdefault(chapter.series_id, chapter)
     return [series_json(request, row, covers.get(row.id))
             for row in db.scalars(select(Series).order_by(Series.title))]
@@ -83,20 +103,61 @@ def health():
     return {"status": "ok"}
 
 
+@app.get("/api/schedule")
+def schedule(request: Request, response: Response, db: Session = Depends(session)):
+    parameters = request.query_params.multi_items()
+    days = request.query_params.get("days", "7")
+    if (len(parameters) > 1 or any(key != "days" for key, _ in parameters)
+            or not re.fullmatch(r"[7-9]|[12][0-9]|30", days)):
+        raise HTTPException(400, "Choose between 7 and 30 schedule days.")
+    timezone = ZoneInfo("Asia/Ulaanbaatar")
+    first = datetime.now(timezone).date()
+    dates = {first + timedelta(days=index): [] for index in range(int(days))}
+    last = next(reversed(dates))
+    rows = db.scalars(select(ScheduledRelease)
+                     .where(ScheduledRelease.release_date.between(first, last))
+                     .order_by(ScheduledRelease.release_date, ScheduledRelease.id)).all()
+    if rows:
+        series = {row["id"]: row for row in series_list(request, db)}
+        for row in rows:
+            title = series.get(row.series_id)
+            if title is None:
+                continue
+            dates[row.release_date].append({
+                "id": row.id, "description": row.description,
+                "series": {"id": title["id"], "title": title["title"],
+                           "thumbnail": title["thumbnail"], "isAdult": False, "isAvailable": True},
+            })
+    response.headers["Cache-Control"] = "no-store"
+    return {"from": first, "to": last, "timezone": timezone.key,
+            "days": [{"date": date, "items": items} for date, items in dates.items()]}
+
+
 @app.get("/api/series")
 def series(request: Request, q: str = "", status: str = "", genre: str = "",
            db: Session = Depends(session)):
-    if (status and status != STATUS["id"]) or genre:
+    if genre:
         return []
-    return [row for row in series_list(request, db) if q.strip().casefold() in row["title"].casefold()]
+    return [
+        row for row in series_list(request, db)
+        if (not status or row["status"]["id"] == status)
+        and q.strip().casefold() in row["title"].casefold()
+    ]
 
 
 @app.get("/api/curation/home")
 def home(request: Request, db: Session = Depends(session)):
-    return {"sections": {"HERO": [
-        {"position": index, "series": row}
-        for index, row in enumerate(series_list(request, db)[:8])
-    ]}}
+    chapters = list(db.scalars(select(Chapter).order_by(Chapter.number)))
+    layout = curate(db, series_list(request, db, chapters=chapters), chapters)
+    if layout["display"]["manualLatest"]:
+        newest = {}
+        for chapter in sorted(chapters, key=lambda chapter: (chapter.published_at, chapter.number), reverse=True):
+            newest.setdefault(chapter.series_id, chapter)
+        for item in layout["sections"]["LATEST_CHAPTER"]:
+            series = item["series"]
+            # Keep the Home-only chapter field out of the shared catalog row.
+            item["series"] = {**series, "homeChapter": episode_json(request, newest[series["id"]])}
+    return layout
 
 
 @app.get("/api/series/trending")
@@ -111,7 +172,7 @@ def home_comments():
 
 @app.get("/api/series-statuses")
 def statuses():
-    return [STATUS]
+    return list(STATUSES.values())
 
 
 @app.get("/api/genres")
@@ -160,7 +221,7 @@ def reader(request: Request, chapter_id: UUID, db: Session = Depends(session)):
 
 @app.get("/api/media/{chapter_id}/{filename}", name="page_image")
 def page_image(chapter_id: UUID, filename: str, db: Session = Depends(session)):
-    if not re.fullmatch(r"(?:cover\.webp|[1-9]\d{0,2}\.(?:jpg|png|webp))", filename):
+    if not re.fullmatch(r"(?:cover\.webp|(?:0|[1-9]\d{0,2})\.(?:jpg|png|webp))", filename):
         raise HTTPException(404, "Image not found.")
     image = MEDIA / str(chapter_id) / filename
     if db.get(Chapter, str(chapter_id)) is None or not image.is_file():
@@ -188,13 +249,55 @@ def check_upload_size(request, limit):
         raise HTTPException(413, f"Upload exceeds {limit // (1024 * 1024)} MiB.")
 
 
+def clean_series_title(value):
+    if not isinstance(value, str) or not 1 <= len(value.strip()) <= 150:
+        raise HTTPException(400, "Enter a manhwa title of up to 150 characters.")
+    return value.strip()
+
+
+class NewSeries(BaseModel):
+    title: str
+    description: str = ""
+
+
+@app.post("/api/admin/series", status_code=201, dependencies=[Depends(admin_user)])
+def create_series(body: NewSeries, db: Session = Depends(session)):
+    title = clean_series_title(body.title)
+    if len(body.description) > 8000:
+        raise HTTPException(400, "Enter an introduction of up to 8,000 characters.")
+    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+    if series_by_title(db, title) is not None:
+        raise HTTPException(409, "A manhwa already uses that title.")
+    series_id = str(uuid4())
+    db.add(Series(id=series_id, name_key=title.casefold(), title=title,
+                  description=body.description.strip()))
+    db.commit()
+    return {"id": series_id}
+
+
+@app.get("/api/admin/series/{series_id}", dependencies=[Depends(admin_user)])
+def admin_series(request: Request, series_id: UUID, db: Session = Depends(session)):
+    row = db.get(Series, str(series_id))
+    if row is None:
+        raise HTTPException(404, "Manhwa not found.")
+    chapters = chapters_for(db, row.id)
+    return {
+        **series_json(request, row, chapters[-1] if chapters else None),
+        "chapters": [episode_json(request, chapter) for chapter in chapters],
+    }
+
+
 @app.patch("/api/admin/series/{series_id}", status_code=204, dependencies=[Depends(admin_user)])
 async def edit_series(request: Request, series_id: UUID):
     limit = 20 * 1024 * 1024
     check_upload_size(request, limit)
-    async with request.form(max_files=1, max_fields=1, max_part_size=32768) as form:
+    async with request.form(max_files=1, max_fields=3, max_part_size=32768) as form:
         description = form.get("description")
+        title = clean_series_title(form["title"]) if "title" in form else None
         cover = form.get("cover")
+        status = form.get("status")
+        if status is not None and (not isinstance(status, str) or status not in STATUSES):
+            raise HTTPException(400, "Choose a valid publication status.")
         if not isinstance(description, str) or len(description) > 8000:
             raise HTTPException(400, "Enter an introduction of up to 8,000 characters.")
         if cover is not None and (not isinstance(cover, UploadFile) or not 0 < (cover.size or 0) <= limit):
@@ -202,25 +305,72 @@ async def edit_series(request: Request, series_id: UUID):
         try:
             updated = await run_in_threadpool(
                 update_series, str(series_id), description.strip(), None if cover is None else cover.file,
+                title=title, status=status,
             )
+        except DuplicateSeries as error:
+            raise HTTPException(409, "A manhwa already uses that title.") from error
         except (ValueError, OSError) as error:
             raise HTTPException(400, "The cover is unreadable or unsupported.") from error
         if not updated:
             raise HTTPException(404, "Series not found.")
 
 
+@app.delete("/api/admin/chapters/{chapter_id}", status_code=204, dependencies=[Depends(admin_user)])
+def delete_chapter(chapter_id: UUID, db: Session = Depends(session)):
+    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+    chapter = db.get(Chapter, str(chapter_id))
+    if chapter is None:
+        raise HTTPException(404, "Chapter not found.")
+    db.delete(chapter)
+    db.commit()
+    remove_media(MEDIA / str(chapter_id))
+
+
+@app.delete("/api/admin/series/{series_id}", status_code=204, dependencies=[Depends(admin_user)])
+def delete_series(series_id: UUID, db: Session = Depends(session)):
+    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+    row = db.get(Series, str(series_id))
+    if row is None:
+        raise HTTPException(404, "Manhwa not found.")
+    chapter_ids = list(db.scalars(select(Chapter.id).where(Chapter.series_id == row.id)))
+    series_reels = select(Reel.id).where(Reel.series_id == row.id)
+    reel_ids = list(db.scalars(series_reels))
+    cover = row.cover_version
+    db.execute(delete(ReelLike).where(ReelLike.reel_id.in_(series_reels)))
+    db.execute(delete(ReelView).where(ReelView.reel_id.in_(series_reels)))
+    db.execute(delete(Reel).where(Reel.series_id == row.id))
+    db.execute(delete(Chapter).where(Chapter.series_id == row.id))
+    remove_series_from_layout(db, row.id)
+    db.delete(row)
+    db.commit()
+    for chapter_id in chapter_ids:
+        remove_media(MEDIA / chapter_id)
+    for reel_id in reel_ids:
+        remove_media(MEDIA / "reels" / f"{reel_id}.mp4")
+    if cover:
+        remove_media(MEDIA / "covers" / f"{cover}.webp")
+
+
 @app.post("/api/admin/chapters", status_code=201, dependencies=[Depends(admin_user)])
 async def upload(request: Request):
     check_upload_size(request, MAX_BYTES)
     async with request.form(max_files=MAX_PAGES, max_fields=3, max_part_size=1024) as form:
-        title = str(form.get("seriesTitle", "")).strip()
+        title = None
+        series_id = None
+        if "seriesId" in form:
+            try:
+                series_id = str(UUID(str(form["seriesId"])))
+            except ValueError as error:
+                raise HTTPException(400, "Choose a valid manhwa.") from error
+        else:
+            title = clean_series_title(form.get("seriesTitle"))
         chapter_title = str(form.get("chapterTitle", "")).strip()
         try:
             number = float(str(form.get("chapterNumber", "")))
         except ValueError:
             number = -1
-        if not title or len(title) > 150 or len(chapter_title) > 150 or not math.isfinite(number) or not 0 <= number <= 100000:
-            raise HTTPException(400, "Enter a series title and a valid chapter number.")
+        if len(chapter_title) > 150 or not math.isfinite(number) or not 0 <= number <= 100000:
+            raise HTTPException(400, "Enter a valid chapter number and a title of up to 150 characters.")
         files = form.getlist("pages")
         if not all(isinstance(file, UploadFile) for file in files):
             raise HTTPException(400, "Choose chapter page images.")
@@ -228,7 +378,10 @@ async def upload(request: Request):
             chapter_id = await run_in_threadpool(
                 publish, title, number, chapter_title or f"Chapter {number:g}",
                 [(file.filename or "", file.file) for file in files],
+                series_id=series_id,
             )
+        except MissingSeries as error:
+            raise HTTPException(404, "Manhwa not found.") from error
         except DuplicateChapter as error:
             raise HTTPException(409, "That series already has this chapter number.") from error
         except ValueError as error:

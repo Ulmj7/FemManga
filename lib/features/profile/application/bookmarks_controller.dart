@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/local_state.dart';
 import '../../../core/network/api_failure.dart';
+import '../data/local_account_repository.dart';
 import '../domain/account_profile.dart';
 import '../domain/account_repository.dart';
 
@@ -24,7 +25,7 @@ class BookmarksController extends ChangeNotifier {
   int _epoch = 0, _version = 0;
   bool syncing = false, loaded = false, _disposed = false;
   Future<void>? _sync;
-  String get _key => repository.isMock
+  String get _key => repository is LocalAccountRepository
       ? 'account.bookmarks.mock.v1'
       : 'account.bookmarks.remote.v1';
   bool get isMock => repository.isMock;

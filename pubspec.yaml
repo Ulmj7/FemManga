@@ -23,6 +23,7 @@ dependencies:
   firebase_core: ^4.15.0
   firebase_crashlytics: ^5.4.0
   image_picker: ^1.2.3
+  file_picker: ^13.6.3
   path_provider: ^2.1.6
   google_fonts: ^9.0.0
 
@@ -52,7 +53,5 @@ flutter:
     - assets/images/manga_detail/time_whisper/
     - assets/images/manga_detail/moonlit_heir/
     - assets/images/manga_detail/cloud_guardian/
-    - assets/images/manga_detail/demo_chapters/chapter1/
-    - assets/images/manga_detail/demo_chapters/chapter2/
     - assets/icons/figma/
     - assets/icons/reader/

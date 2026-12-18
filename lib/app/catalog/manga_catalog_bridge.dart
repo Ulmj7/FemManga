@@ -169,37 +169,19 @@ MangaDetailData _detail(Manga item) => MangaDetailData(
 );
 
 const _chapterOne = <(String, double)>[
-  ('assets/images/manga_detail/demo_chapters/chapter1/0001-1.jpg', 1290 / 5444),
-  ('assets/images/manga_detail/demo_chapters/chapter1/0005-5.jpg', 824 / 6325),
-  ('assets/images/manga_detail/demo_chapters/chapter1/0006-6.jpg', 1290 / 3522),
-  ('assets/images/manga_detail/demo_chapters/chapter1/0008-8.jpg', 1290 / 2969),
-  (
-    'assets/images/manga_detail/demo_chapters/chapter1/0013-13.jpg',
-    1290 / 2927,
-  ),
+  ('assets/images/manga_detail/moonlit_heir/background.png', 1290 / 5444),
+  ('assets/images/manga_detail/moonlit_heir/background.png', 824 / 6325),
+  ('assets/images/manga_detail/moonlit_heir/background.png', 1290 / 3522),
+  ('assets/images/manga_detail/moonlit_heir/background.png', 1290 / 2969),
+  ('assets/images/manga_detail/moonlit_heir/background.png', 1290 / 2927),
 ];
 
 const _chapterTwo = <(String, double)>[
-  (
-    'assets/images/manga_detail/demo_chapters/chapter2/0001-IMG_8134.jpg',
-    690 / 1600,
-  ),
-  (
-    'assets/images/manga_detail/demo_chapters/chapter2/0002-IMG_8135.jpg',
-    690 / 1600,
-  ),
-  (
-    'assets/images/manga_detail/demo_chapters/chapter2/0003-IMG_8136.jpg',
-    690 / 1600,
-  ),
-  (
-    'assets/images/manga_detail/demo_chapters/chapter2/0004-IMG_8137.jpg',
-    690 / 1600,
-  ),
-  (
-    'assets/images/manga_detail/demo_chapters/chapter2/0005-IMG_8138.jpg',
-    690 / 1245,
-  ),
+  ('assets/images/manga_detail/cloud_guardian/background.png', 690 / 1600),
+  ('assets/images/manga_detail/cloud_guardian/background.png', 690 / 1600),
+  ('assets/images/manga_detail/cloud_guardian/background.png', 690 / 1600),
+  ('assets/images/manga_detail/cloud_guardian/background.png', 690 / 1600),
+  ('assets/images/manga_detail/cloud_guardian/background.png', 690 / 1245),
 ];
 
 List<ChapterPage> _demoPages(String mangaId, int chapterNumber) {
@@ -259,6 +241,7 @@ feed.MangaPreview _preview(Manga item, {bool chapter = false}) =>
         MangaStatus.completed => feed.MangaStatus.completed,
         MangaStatus.incomplete => feed.MangaStatus.incomplete,
         MangaStatus.ongoing => feed.MangaStatus.ongoing,
+        MangaStatus.hiatus => feed.MangaStatus.hiatus,
       },
       chapterLabel: chapter ? 'Бүлэг ${item.chapterCount}' : null,
     );

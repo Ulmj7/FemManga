@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dollsmanga_mobile_app/core/catalog_loader.dart';
 import 'package:dollsmanga_mobile_app/core/network/api_failure.dart';
 import 'package:dollsmanga_mobile_app/features/calendar/application/schedule_providers.dart';
 import 'package:dollsmanga_mobile_app/features/calendar/calendar_routes.dart';
@@ -57,12 +58,16 @@ Future<_FakeSchedule> _open(
   WidgetTester tester,
   Future<List<ScheduleDay>> Function(int call) respond, {
   bool settle = true,
+  bool live = false,
 }) async {
   final fake = _FakeSchedule(respond);
   await pumpDollsApp(
     tester,
     initialLocation: CalendarRoutes.location(CalendarSection.schedule),
-    extraOverrides: [scheduleRepositoryProvider.overrideWithValue(fake)],
+    extraOverrides: [
+      scheduleRepositoryProvider.overrideWithValue(fake),
+      if (live) catalogAutoRefreshProvider.overrideWithValue(true),
+    ],
     settle: settle,
   );
   return fake;
@@ -76,6 +81,28 @@ int _count(WidgetTester tester) => tester
     .estimatedChildCount!;
 
 void main() {
+  testWidgets('an open LAN schedule refreshes published and removed releases', (
+    tester,
+  ) async {
+    var schedule = _week();
+    final fake = await _open(tester, (_) async => schedule, live: true);
+    expect(fake.requested, everyElement(30));
+    expect(_tile('upcoming'), findsNothing);
+
+    schedule = _week({
+      0: [_item('upcoming', description: 'Next chapter')],
+    });
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(_tile('upcoming'), findsOneWidget);
+    expect(find.text('Next chapter'), findsOneWidget);
+
+    schedule = _week();
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(_tile('upcoming'), findsNothing);
+  });
+
   testWidgets('shows the API days as weekday and MM-DD, in server order', (
     tester,
   ) async {

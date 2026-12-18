@@ -185,9 +185,17 @@ class LocalState extends ChangeNotifier {
   Map<String, Object?> feature(String key) =>
       features[key] ?? const <String, Object?>{};
 
-  void setFeature(String key, Map<String, Object?> value) {
+  void setFeature(
+    String key,
+    Map<String, Object?> value, {
+    bool notify = true,
+  }) {
     features[key] = Map.of(value);
-    changed();
+    if (notify) {
+      changed();
+    } else if (persistenceError == null) {
+      flush();
+    }
   }
 
   void changed() {

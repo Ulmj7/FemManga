@@ -226,6 +226,11 @@ class ApiMangaRepository extends ChangeNotifier
       ]);
       final home = catalogObject(responses[0]);
       final sections = catalogObject(home['sections']);
+      final display = home['display'] is Map
+          ? catalogObject(home['display'])
+          : null;
+      final hidden = display?['hiddenSections'];
+      final manualLatest = display?['manualLatest'] == true;
       final records = {
         for (final item in catalogArray(responses[1]).map(ApiSeries.new))
           item.id: item,
@@ -254,6 +259,7 @@ class ApiMangaRepository extends ChangeNotifier
         'LATEST_CHAPTER',
         'RECOMMENDED',
         'COMPLETED',
+        'TOP_PICKS',
       ]) {
         final value = sections[key] ?? const [];
         if (value is! List) {
@@ -302,8 +308,11 @@ class ApiMangaRepository extends ChangeNotifier
       final latestPreviews = <feed.MangaPreview>[];
       final usedEpisodes = <String>{};
       for (final curated in selected['LATEST_CHAPTER']!) {
-        final episodes = latest.where((e) => e['seriesId'] == curated.id);
-        if (episodes.isEmpty) {
+        final configured = curated.json['homeChapter'];
+        final episodes = manualLatest && configured is Map
+            ? [catalogObject(configured)]
+            : latest.where((e) => e['seriesId'] == curated.id);
+        if (episodes.isEmpty && display == null) {
           latestPreviews.add(curated.preview());
         }
         for (final episode in episodes) {
@@ -315,11 +324,30 @@ class ApiMangaRepository extends ChangeNotifier
       for (final episode in latest) {
         final series = ApiSeries(episode['series']);
         records.putIfAbsent(series.id, () => series);
-        if (usedEpisodes.add(requiredText(episode, 'id'))) {
+        if (!manualLatest && usedEpisodes.add(requiredText(episode, 'id'))) {
           latestPreviews.add(series.preview(episode: episode));
         }
       }
+      final announcement = display?['announcement'];
+      final note = announcement is Map ? catalogObject(announcement) : null;
+      final noteId = optionalText(note?['seriesId']);
+      final noteText = optionalText(note?['text']);
       final homeFeed = feed.HomeFeedData(
+        display: display == null
+            ? null
+            : feed.HomeDisplay(
+                hiddenSections: hidden is List
+                    ? hidden.whereType<String>().toSet()
+                    : const {},
+                continueReading: display['continueReading'] != false,
+                readerNotes: display['readerNotes'] != false,
+                topPicks: selected['TOP_PICKS']!
+                    .map((s) => s.preview())
+                    .toList(),
+                announcement: noteId == null || noteText == null
+                    ? null
+                    : (seriesId: noteId, text: noteText),
+              ),
         newReleases: selected['NEW_RELEASE']!.map((s) => s.preview()).toList(),
         latestChapters: latestPreviews,
         recommendations: selected['RECOMMENDED']!

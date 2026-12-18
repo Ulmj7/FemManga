@@ -9,6 +9,7 @@ extension CosmeticCategory on ProfileCosmeticType {
     ProfileCosmeticType.nameplate => 'Нэр',
     ProfileCosmeticType.profileFrame => 'Хүрээ',
     ProfileCosmeticType.profileEffect => 'Эффект',
+    ProfileCosmeticType.profileBackground => 'Дэвсгэр',
   };
 
   IconData get icon => switch (this) {
@@ -16,6 +17,7 @@ extension CosmeticCategory on ProfileCosmeticType {
     ProfileCosmeticType.nameplate => Icons.title_rounded,
     ProfileCosmeticType.profileFrame => Icons.crop_free_rounded,
     ProfileCosmeticType.profileEffect => Icons.auto_awesome_rounded,
+    ProfileCosmeticType.profileBackground => Icons.wallpaper_outlined,
   };
 }
 

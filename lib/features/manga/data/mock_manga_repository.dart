@@ -19,7 +19,7 @@ class MockMangaRepository implements MangaRepository {
       heroBackgroundPath:
           'assets/images/manga_detail/moonlit_heir/background.png',
       heroForegroundPath:
-          'assets/images/manga_detail/moonlit_heir/foreground.png',
+          'assets/images/manga_detail/moonlit_heir/background.png',
       description: demoDescription,
       status: MangaStatus.ongoing,
       genres: {MangaGenre.fantasy, MangaGenre.romance},
@@ -73,11 +73,11 @@ class MockMangaRepository implements MangaRepository {
       heroBackgroundPath:
           'assets/images/manga_detail/cloud_guardian/background.png',
       heroForegroundPath:
-          'assets/images/manga_detail/cloud_guardian/foreground.png',
+          'assets/images/manga_detail/cloud_guardian/background.png',
       featuredVideo: MangaFeaturedVideo(
         url: 'https://youtu.be/oIhSMp_rp4E?si=ZLlJNwWQgqf-S741',
         thumbnailPath:
-            'assets/images/manga_detail/cloud_guardian/youtube_thumbnail.webp',
+            'assets/images/manga_detail/cloud_guardian/background.png',
         title: 'Нөхрөө хэрхэн өөрийн талд оруулах вэ?',
         duration: '22:08',
       ),
@@ -92,11 +92,11 @@ class MockMangaRepository implements MangaRepository {
       id: 'time-whisper',
       title: 'Баяртай, Эрхи',
       subtitle: 'Oneshot',
-      coverPath: 'assets/images/manga_detail/time_whisper/cover.webp',
+      coverPath: 'assets/images/manga_detail/time_whisper/background.png',
       heroBackgroundPath:
           'assets/images/manga_detail/time_whisper/background.png',
       heroForegroundPath:
-          'assets/images/manga_detail/time_whisper/foreground.png',
+          'assets/images/manga_detail/time_whisper/background.png',
       author: 'Тацуки Фүжимото',
       translator: 'Хацүми',
       editor: 'Эсканор',
