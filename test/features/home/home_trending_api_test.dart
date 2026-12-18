@@ -10,7 +10,7 @@ import 'package:dollsmanga_mobile_app/features/home/data/api_trending_repository
 import 'package:dollsmanga_mobile_app/features/home/domain/ranking.dart';
 import 'package:dollsmanga_mobile_app/features/home/home_routes.dart';
 import 'package:dollsmanga_mobile_app/features/home/presentation/edge_compressing_carousel.dart';
-import 'package:dollsmanga_mobile_app/features/home/presentation/ranking_section.dart';
+import 'package:dollsmanga_mobile_app/features/home/presentation/sections/ranking_section.dart';
 import 'package:dollsmanga_mobile_app/features/home/presentation/weekly_top_manga_overlay.dart';
 import 'package:dollsmanga_mobile_app/features/manga/data/mock_manga_repository.dart';
 import 'package:dollsmanga_mobile_app/features/manga_detail/manga_detail_screen.dart';
@@ -79,7 +79,7 @@ class _Loader implements CatalogLoader {
   int refreshes = 0;
 
   @override
-  Future<void> refresh() async => refreshes++;
+  Future<void> refresh({bool background = false}) async => refreshes++;
 
   @override
   String? get homeError => null;

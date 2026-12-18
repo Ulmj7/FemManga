@@ -30,17 +30,20 @@ class SecureAuthKeyValueStorage implements AuthKeyValueStorage {
 /// One secure value holds the rotated pair. Logout preserves the installation
 /// UUID and the app's separate reading/preferences storage.
 class MobileAuthStore {
-  MobileAuthStore(this.storage);
+  MobileAuthStore(this.storage, {String? namespace})
+    : _sessionKey = namespace == null ? sessionKey : '$sessionKey.$namespace',
+      _deviceKey = namespace == null ? deviceKey : '$deviceKey.$namespace';
 
   static const sessionKey = 'dolls.mobile.auth.v1';
   static const deviceKey = 'dolls.mobile.device.v1';
+  final String _sessionKey, _deviceKey;
   final AuthKeyValueStorage storage;
   Future<void> _writes = Future<void>.value();
   Future<String>? _device;
 
   Future<AuthCredentials?> readSession() async {
     await _writes;
-    final raw = await storage.read(sessionKey);
+    final raw = await storage.read(_sessionKey);
     return raw == null ? null : AuthCredentials.fromStorage(jsonDecode(raw));
   }
 
@@ -48,9 +51,9 @@ class MobileAuthStore {
     final operation = _writes.then((_) async {
       try {
         if (session == null) {
-          await storage.delete(sessionKey);
+          await storage.delete(_sessionKey);
         } else {
-          await storage.write(sessionKey, jsonEncode(session.toStorage()));
+          await storage.write(_sessionKey, jsonEncode(session.toStorage()));
         }
       } catch (_) {
         throw AuthFailure.storage;
@@ -68,7 +71,7 @@ class MobileAuthStore {
 
   Future<String> _loadDeviceId() async {
     try {
-      final existing = await storage.read(deviceKey);
+      final existing = await storage.read(_deviceKey);
       if (existing != null &&
           RegExp(
             r'^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
@@ -88,7 +91,7 @@ class MobileAuthStore {
         hex.substring(16, 20),
         hex.substring(20),
       ].join('-');
-      await storage.write(deviceKey, id);
+      await storage.write(_deviceKey, id);
       return id;
     } catch (_) {
       throw AuthFailure.storage;

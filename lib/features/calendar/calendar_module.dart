@@ -3,7 +3,6 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/router/app_module.dart';
-import '../../core/media/media_player.dart';
 import 'calendar_routes.dart';
 import 'calendar_screen.dart';
 
@@ -18,18 +17,11 @@ class CalendarModule extends TabModule {
   );
 
   @override
-  StatefulShellBranch get branch => StatefulShellBranch(
-    observers: [MediaNavigationObserver()],
-    routes: [
-      GoRoute(
-        path: CalendarRoutes.calendar,
-        builder: (_, state) => CalendarScreen(
-          section: CalendarSection.fromQuery(
-            state.uri.queryParameters['section'],
-          ),
-        ),
-        routes: childRoutes,
-      ),
-    ],
+  GoRoute get root => GoRoute(
+    path: CalendarRoutes.calendar,
+    builder: (_, state) => CalendarScreen(
+      section: CalendarSection.fromQuery(state.uri.queryParameters['section']),
+    ),
+    routes: childRoutes,
   );
 }

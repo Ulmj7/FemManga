@@ -1,6 +1,6 @@
 import 'package:dollsmanga_mobile_app/features/home/data/mock_ranking.dart';
 import 'package:dollsmanga_mobile_app/features/home/presentation/edge_compressing_carousel.dart';
-import 'package:dollsmanga_mobile_app/features/home/presentation/ranking_section.dart';
+import 'package:dollsmanga_mobile_app/features/home/presentation/sections/ranking_section.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

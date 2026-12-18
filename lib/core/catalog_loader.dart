@@ -5,7 +5,7 @@ import 'episode_like.dart';
 
 /// Async loading is supplied by the app; local catalog fixtures stay synchronous.
 abstract interface class CatalogLoader {
-  Future<void> refresh();
+  Future<void> refresh({bool background = false});
   Future<MangaDetailData> fetchDetail(String id);
   MangaDetailData? cachedDetail(String id);
   Future<MangaDetailData> fetchEpisode(String seriesId, String episodeId);
@@ -23,11 +23,14 @@ abstract interface class CatalogLoader {
 
 final catalogLoaderProvider = Provider<CatalogLoader?>((ref) => null);
 final catalogScopeProvider = Provider<int>((ref) => 0);
+final catalogAutoRefreshProvider = Provider<bool>((ref) => false);
 
 final remoteMangaDetailProvider = FutureProvider.autoDispose
     .family<MangaDetailData, String>((ref, id) {
       ref.watch(catalogScopeProvider);
-      return ref.watch(catalogLoaderProvider)!.fetchDetail(id);
+      final loader = ref.watch(catalogLoaderProvider)!;
+      if (ref.watch(catalogAutoRefreshProvider)) loader.retryDetail(id);
+      return loader.fetchDetail(id);
     }, retry: (_, _) => null);
 
 typedef EpisodeLocation = ({String seriesId, String episodeId});

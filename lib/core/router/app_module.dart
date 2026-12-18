@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../media/media_player.dart';
+
 /// A feature that contributes routes to the app router.
 ///
 /// Modules are composed in `lib/app/app_modules.dart`.
@@ -12,6 +14,9 @@ abstract class AppModule {
 }
 
 /// A feature that owns one bottom-navigation tab.
+///
+/// A tab module only declares its icon ([destination]) and its first screen
+/// ([root]). The tab order comes from the list in `AppModules.tabs`.
 abstract class TabModule extends AppModule {
   const TabModule({this.childRoutes = const []});
 
@@ -19,7 +24,14 @@ abstract class TabModule extends AppModule {
   /// (e.g. manga detail), so they keep the tab's navigation stack.
   final List<RouteBase> childRoutes;
 
+  /// Icon and label shown in the bottom bar.
   NavigationDestination get destination;
 
-  StatefulShellBranch get branch;
+  /// The tab's first screen. Nest [childRoutes] under it.
+  GoRoute get root;
+
+  StatefulShellBranch get branch => StatefulShellBranch(
+    observers: [MediaNavigationObserver()],
+    routes: [root],
+  );
 }

@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:dio/dio.dart';
 import 'package:dollsmanga_mobile_app/core/local_state.dart';
+import 'package:dollsmanga_mobile_app/core/network/profile_effect_prices.dart';
 import 'package:dollsmanga_mobile_app/core/theme/app_theme.dart';
 import 'package:dollsmanga_mobile_app/features/chat/data/mock_chat_repository.dart';
 import 'package:dollsmanga_mobile_app/features/chat/domain/chat_repository.dart';
@@ -24,6 +26,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../helpers/pump_dolls_app.dart';
+import '../../helpers/mobile_auth_harness.dart';
 
 const _preview = ValueKey('profile-studio-preview');
 const _apply = ValueKey('profile-studio-apply');
@@ -38,6 +41,7 @@ Future<ProfileController> _open(
   int coins = 2500,
   bool reduced = true,
   Future<String?> Function()? pickAvatar,
+  Dio? priceClient,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -71,6 +75,8 @@ Future<ProfileController> _open(
       key: _capture,
       child: ProviderScope(
         overrides: [
+          if (priceClient != null)
+            profileEffectClientProvider.overrideWithValue(priceClient),
           profileSectionsProvider.overrideWithValue({
             ...profileSections,
             'studio-marker': (_, context) =>
@@ -150,6 +156,42 @@ class _EmptyProfiles implements ProfileRepository {
 }
 
 void main() {
+  testWidgets('a changed server effect price is shown before charging coins', (
+    tester,
+  ) async {
+    var price = 75;
+    final client = Dio(BaseOptions(baseUrl: 'http://example.test/api/'))
+      ..httpClientAdapter = AuthAdapter((request) {
+        expect(request.path, 'profile/effect-prices');
+        return authReply([
+          {
+            'id': 'effect.samurai-fight',
+            'name': "Samurai's Fight",
+            'price': price,
+          },
+        ]);
+      });
+    addTearDown(client.close);
+    final controller = await _open(tester, priceClient: client);
+    await _select(
+      tester,
+      ProfileCosmeticType.profileEffect,
+      'effect.samurai-fight',
+    );
+    expect(find.text('Авах · 75 COIN'), findsOneWidget);
+
+    price = 90;
+    await tester.tap(find.byKey(_apply));
+    await tester.pumpAndSettle();
+    expect(find.text('Авах · 90 COIN'), findsOneWidget);
+    expect(controller.stateFor('alice', initialCoins: 2500).coins, 2500);
+
+    await tester.tap(find.byKey(_apply));
+    await tester.pumpAndSettle();
+    expect(controller.stateFor('alice').coins, 2410);
+    expect(controller.stateFor('alice').owns('effect.samurai-fight'), isTrue);
+  });
+
   testWidgets(
     'accounts without a profile record can try and save free frames',
     (tester) async {

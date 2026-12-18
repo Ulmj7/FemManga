@@ -28,6 +28,47 @@ void main() {
   });
 
   test(
+    'LAN Home refresh replaces the last successful catalog quietly',
+    () async {
+      final h = CatalogHarness(liveRefresh: true);
+      addTearDown(h.dispose);
+      var catalog = [CatalogHarness.series()];
+      var available = true;
+      h.handler = (request) => switch (request.path) {
+        'series' => available ? authReply(catalog) : authReply({}, status: 503),
+        'curation/home' => authReply({'sections': {}}),
+        'episodes/latest' => authReply([]),
+        _ => h.respond(request),
+      };
+
+      await h.repo.refresh();
+      final states = <FeedState>[];
+      h.repo.addListener(() => states.add(h.repo.snapshot.home.state));
+      available = false;
+      await h.repo.refresh(background: true);
+      expect(h.repo.snapshot.find(CatalogHarness.seriesA), isNotNull);
+      expect(h.repo.homeError, isNull);
+
+      available = true;
+      catalog = [
+        CatalogHarness.series(title: 'Updated title'),
+        CatalogHarness.series(id: CatalogHarness.seriesB),
+      ];
+      await h.repo.refresh(background: true);
+      expect(
+        h.repo.snapshot.find(CatalogHarness.seriesA)?.title,
+        'Updated title',
+      );
+      expect(h.repo.snapshot.find(CatalogHarness.seriesB), isNotNull);
+
+      catalog = [CatalogHarness.series(id: CatalogHarness.seriesB)];
+      await h.repo.refresh(background: true);
+      expect(h.repo.snapshot.find(CatalogHarness.seriesA), isNull);
+      expect(states, [FeedState.ready, FeedState.ready]);
+    },
+  );
+
+  test(
     'sparse curation updates artwork without erasing catalog metadata',
     () async {
       final h = harness();

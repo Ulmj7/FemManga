@@ -28,6 +28,7 @@ class ShortVideoFeed extends ChangeNotifier {
   final Map<String, int> _watchedMs = {};
   final Set<String> _viewSent = {};
   int _epoch = 0;
+  int _reactionRevision = 0;
   bool _disposed = false;
 
   ShortVideoFeedStatus status = ShortVideoFeedStatus.idle;
@@ -74,27 +75,56 @@ class ShortVideoFeed extends ChangeNotifier {
   /// Starts the feed again from its first page: the retry button, and the
   /// recovery from an expired session. The server reshuffles it.
   Future<void> load() {
+    return _start(background: false);
+  }
+
+  Future<void> refresh() => _start(background: true);
+
+  Future<void> _start({required bool background}) {
     final running = _loading;
     if (running != null) return running;
-    final operation = _loading = _loadFirst();
+    final operation = _loading = _loadFirst(background: background);
     return operation.whenComplete(() {
       if (identical(_loading, operation)) _loading = null;
     });
   }
 
-  Future<void> _loadFirst() async {
+  Future<void> _loadFirst({required bool background}) async {
     final epoch = _epoch;
-    status = ShortVideoFeedStatus.loading;
-    error = null;
-    _notify();
+    final reactionRevision = _reactionRevision;
+    if (!background) {
+      status = ShortVideoFeedStatus.loading;
+      error = null;
+      _notify();
+    }
     try {
-      final page = await api.feed(limit: pageSize);
+      final previousCount = background ? _videos.length : 0;
+      var page = await api.feed(limit: pageSize);
+      var videos = _unique(page.videos);
+      while (!_disposed &&
+          epoch == _epoch &&
+          videos.length < previousCount &&
+          page.nextCursor != null) {
+        final cursor = page.nextCursor;
+        page = await api.feed(limit: pageSize, cursor: cursor);
+        final combined = _unique([...videos, ...page.videos]);
+        if (combined.length == videos.length || page.nextCursor == cursor) {
+          break;
+        }
+        videos = combined;
+      }
       if (_disposed || epoch != _epoch) return;
-      _videos = _unique(page.videos);
+      if (background &&
+          (_liking.isNotEmpty || reactionRevision != _reactionRevision)) {
+        return;
+      }
+      _videos = videos;
       _next = page.nextCursor;
       status = ShortVideoFeedStatus.ready;
+      error = null;
     } on ApiFailure catch (failure) {
       if (_disposed || epoch != _epoch) return;
+      if (background && status == ShortVideoFeedStatus.ready) return;
       _fail(failure);
     }
     _notify();
@@ -165,6 +195,7 @@ class ShortVideoFeed extends ChangeNotifier {
     if (before == null || before.hasLiked == liked || !_liking.add(id)) {
       return null;
     }
+    _reactionRevision++;
     final epoch = _epoch;
     _replace(before.withLike(hasLiked: liked));
     _notify();

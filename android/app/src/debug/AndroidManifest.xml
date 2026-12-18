@@ -4,4 +4,6 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- The LAN demo uses a private HTTP API from a debug APK. -->
+    <application android:usesCleartextTraffic="true" />
 </manifest>

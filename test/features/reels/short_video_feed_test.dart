@@ -53,6 +53,32 @@ void main() {
 
   group('paging', () {
     test(
+      'background refresh removes excluded reels and retains loaded pages',
+      () async {
+        await boot();
+        pages();
+        await feed.load();
+        await feed.loadMore();
+        expect(ids(), [id(3), id(1), id(2)]);
+
+        h.on('GET', 'short-videos/feed', (request) {
+          final first = request.queryParameters['cursor'] == null;
+          return successReply({
+            'videos': [
+              for (final n in first ? [4, 3] : [2]) video(n),
+            ],
+            'nextCursor': first ? 'new-page-2' : null,
+          });
+        });
+        final refreshing = feed.refresh();
+        expect(feed.status, ShortVideoFeedStatus.ready);
+        await refreshing;
+        expect(ids(), [id(4), id(3), id(2)]);
+        expect(feed.hasMore, isFalse);
+      },
+    );
+
+    test(
       'asks once, then follows the cursor to the end in server order',
       () async {
         await boot();

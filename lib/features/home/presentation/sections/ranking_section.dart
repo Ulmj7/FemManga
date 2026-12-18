@@ -2,12 +2,12 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../../core/app_theme.dart';
-import '../../../core/media/cover_image_provider.dart';
-import '../data/mock_ranking.dart';
-import '../domain/ranking.dart';
-import 'edge_compressing_carousel.dart';
-import 'home_design.dart';
+import '../../../../core/app_theme.dart';
+import '../../../../core/media/cover_image_provider.dart';
+import '../../data/mock_ranking.dart';
+import '../../domain/ranking.dart';
+import '../edge_compressing_carousel.dart';
+import '../home_design.dart';
 
 class RankingSection extends StatelessWidget {
   const RankingSection({

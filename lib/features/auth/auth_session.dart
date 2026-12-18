@@ -18,6 +18,7 @@ class AuthSession {
   Listenable get changes => mobileAuth ?? _store;
   AuthUser? get user => mobileAuth?.user;
   bool get loggingOut => mobileAuth?.loggingOut ?? false;
+  bool get isAdmin => !signedOut && user?.role == 'ADMIN';
   bool get signedOut => mobileAuth == null
       ? _store.feature(_key)['signedOut'] == true
       : !mobileAuth!.authenticated;

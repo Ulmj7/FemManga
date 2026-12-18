@@ -2,7 +2,7 @@ import 'package:dollsmanga_mobile_app/app/app_modules.dart';
 import 'package:dollsmanga_mobile_app/core/catalog_loader.dart';
 import 'package:dollsmanga_mobile_app/features/calendar/calendar_routes.dart';
 import 'package:dollsmanga_mobile_app/features/calendar/calendar_screen.dart';
-import 'package:dollsmanga_mobile_app/features/home/presentation/home_widgets.dart';
+import 'package:dollsmanga_mobile_app/features/home/presentation/sections/home_poster_section.dart';
 import 'package:dollsmanga_mobile_app/features/manga/manga_module.dart';
 import 'package:dollsmanga_mobile_app/features/reader/reader_screen.dart';
 import 'package:flutter/material.dart';

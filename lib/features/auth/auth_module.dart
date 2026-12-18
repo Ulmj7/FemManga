@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/router/app_module.dart';
+import '../admin/admin_routes.dart';
 import '../home/home_routes.dart';
 import 'application/mobile_auth_controller.dart';
 import 'login/login_page.dart';
@@ -151,6 +152,6 @@ class AuthModule extends AppModule {
     await handler();
     if (!context.mounted) return;
     session.signIn();
-    context.go(HomeRoutes.home);
+    context.go(session.isAdmin ? AdminRoutes.home : HomeRoutes.home);
   }
 }

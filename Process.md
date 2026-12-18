@@ -80,7 +80,7 @@ lib/
     shell/app_shell.dart           bottom NavigationBar; destinations come from TabModules; writes activeTabLocation
     catalog/manga_catalog_bridge.dart   List<Manga> → CatalogRepository (homepage contracts)
   core/                            shared, feature-agnostic (imports nothing from app/ or features/)
-    router/app_module.dart         AppModule { routes }, TabModule { childRoutes, destination, branch }
+    router/app_module.dart         AppModule { routes }, TabModule { childRoutes, destination, root } (branch is derived)
     router/active_tab.dart         activeTabLocation: root path of the visible tab (e.g. /reels)
     theme/app_colors.dart          merged color tokens
     theme/app_theme.dart           ThemeData + systemUiOverlayStyle
@@ -154,7 +154,6 @@ Source `dollsapp@master` (`3981d53`), extracted with `git archive`, line endings
 | `features/auth/widgets/auth_scaffold.dart` | visible back control; falls back to `/home` when the route has no history | auth screens can always return to the app |
 | `features/manga/manga_routes.dart` | catalog `/manga` → `/home/catalog` (+ `catalogSegment`) | catalog lives in the Home tab |
 | `features/manga/manga_module.dart` | route map → `homeRoutes(detailLocation:)`; dollsapp HomePage route removed | theater home replaces the dollsapp home |
-| `features/manga/manga.dart` | exports new `data/empty_manga_repository.dart` | mock data can be switched off |
 | `presentation/catalog/catalog_page.dart` | `_goBack` via go_router; optional `onMangaSelected` | result → detail |
 | `presentation/widgets/manga_list_card.dart` | optional `onTap` (Material + InkWell + Ink) | same |
 | 5 tests → `test/features/` | package rename; `DollsApp(...)` → `pumpDollsApp(tester, modules: AppModules(...))`; catalog/profile opened via homepage tooltips `Хайх` / `Миний бүртгэл` | run against the unified app |
@@ -170,7 +169,7 @@ Recover any of them with `git -C ../../dollsapp show master:<path>`.
 | `lib/core/app_router.dart` | removed → `app/router/app_router.dart`, `app/shell/app_shell.dart`, `features/home/presentation/home_page.dart` (`CatalogHome`, now takes search/profile locations), `features/debug/debug_states_screen.dart`, per-feature modules |
 | `lib/core/app_theme.dart`, `lib/core/widgets.dart` | became barrels (content → `core/theme/*`, `core/widgets/common_widgets.dart`) |
 | `library_screen`, `history_screen`, `reels_screen`, `manga_detail_screen`, `reader_screen` | hardcoded route strings → route constants (identical URLs) |
-| `home/domain/home_feed_data.dart`, `home/presentation/home_widgets.dart` | `MangaStatus.incomplete` + chip label `ДУУСААГҮЙ` |
+| `home/domain/home_feed_data.dart`, `home/presentation/sections/home_poster_section.dart` | `MangaStatus.incomplete` + chip label `ДУУСААГҮЙ` |
 | `pubspec.yaml` | `assets: - assets/images/` |
 | `test/mobile_app_test.dart`, `test/mobile_golden_test.dart` | import paths only |
 | `docs/mobile-prototype.md`, `docs/theater-home.md` | empty-catalog / asset / `lib/main.dart` statements updated |
@@ -195,14 +194,30 @@ Empty result → homepage neutral preview; exception → feed error state + `Flu
 ## 10. How to add a feature module
 1. `lib/features/<name>/<name>_routes.dart` — path constants.
 2. `lib/features/<name>/<name>_module.dart` — `extends AppModule` (root routes) or `extends TabModule`
-   (bottom tab: `const XModule({super.childRoutes})`, `destination`, and a `branch` with
-   `observers: [MediaNavigationObserver()]` whose root `GoRoute` includes `childRoutes`).
+   (bottom tab: `const XModule({super.childRoutes})`, `destination`, and a `root` `GoRoute` whose
+   `routes` include `childRoutes`; the branch and its media observer come from `TabModule`).
 3. Register it in `lib/app/app_modules.dart` (`rootModules` or `tabs`); pass nested routes of other features
    (e.g. `MangaDetailModule.route()`) as `childRoutes` there. No router edits needed.
 4. Navigate with the constants, e.g. `context.push(XRoutes.something)`. Other features may import only
    `x_routes.dart` / `x_navigation.dart`; anything shared by several features belongs in `core/`.
 5. Test with `pumpDollsApp(tester, initialLocation: XRoutes.something)` from `test/helpers/pump_dolls_app.dart`;
    `test/architecture/module_boundaries_test.dart` fails if the module breaks the rules in section 5.
+
+## 10b. Reordering what's on screen
+Each screen lists its parts in one place, one widget per line. Reorder the lines to reorder the screen;
+Ctrl+click a widget name to open the file that draws it.
+
+| What | Where |
+|---|---|
+| Bottom tabs (icon + screens move together) | `AppModules.tabs` in `lib/app/app_modules.dart` |
+| Home sections | `_HomeScreenState._sections` in `lib/features/home/home_screen.dart` (widgets in `home/presentation/sections/`) |
+| Home header icons (search, profile) | `HomeHeader` in `home/presentation/sections/home_header.dart` |
+| Series page tabs | `DetailTab` enum in `manga_detail/tabs/detail_tab.dart` (each tab in `manga_detail/tabs/`) |
+| Reader bottom bar buttons | `_bottomControls` list in `reader/reader_screen.dart` (buttons in `reader/widgets/reader_controls.dart`) |
+| Calendar section pills | `CalendarSectionBar._items` in `calendar/widgets/calendar_filter_bars.dart` |
+| Profile sections | `ProfileFrame` (section 10a) |
+
+`test/app/tab_order_test.dart` checks that swapping two tabs swaps both their icons and their screens.
 
 ## 10a. The profile frame
 A profile is one frame: an ordered list of sections, each a self-contained feature. Every user can have their own

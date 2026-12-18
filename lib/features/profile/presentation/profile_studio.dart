@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/network/api_failure.dart';
+import '../../../core/network/profile_effect_prices.dart';
 import '../application/profile_controller.dart';
 import '../application/account_controller.dart';
 import '../application/profile_view.dart';
@@ -71,6 +72,7 @@ class _ProfileStudioState extends ConsumerState<ProfileStudio> {
   var _details = false;
   var _pickingImage = false;
   var _saving = false;
+  var _priceChanged = false;
   var _effectReplay = 0;
   var _formRevision = 0;
 
@@ -143,6 +145,23 @@ class _ProfileStudioState extends ConsumerState<ProfileStudio> {
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(message)));
 
+  List<ProfileCosmetic> _priced(
+    List<ProfileCosmetic> catalog,
+    Map<String, int> prices,
+  ) => [
+    for (final item in catalog)
+      if (prices[item.id] case final price?)
+        ProfileCosmetic(
+          id: item.id,
+          type: item.type,
+          name: item.name,
+          description: item.description,
+          price: price,
+        )
+      else
+        item,
+  ];
+
   Future<void> _apply(List<ProfileCosmetic> catalog) async {
     if (_saving) return;
     if (_draft.name?.trim().isEmpty ?? true) {
@@ -151,6 +170,31 @@ class _ProfileStudioState extends ConsumerState<ProfileStudio> {
         if (mounted) _formKey.currentState?.validate();
       });
       return;
+    }
+    final proposed = _draft;
+    final effectId = proposed.loadout.profileEffectId;
+    if (ref.read(profileEffectClientProvider) != null &&
+        !_saved.owns(effectId)) {
+      setState(() {
+        _saving = true;
+        _priceChanged = false;
+      });
+      try {
+        final newest = await ref.refresh(profileEffectPricesProvider.future);
+        if (!mounted || !identical(proposed, _draft)) return;
+        final displayed = catalog
+            .where((item) => item.id == effectId)
+            .firstOrNull;
+        if (newest[effectId] != displayed?.price) {
+          setState(() => _priceChanged = true);
+          return;
+        }
+      } catch (error) {
+        if (mounted) _message(ApiFailure.from(error).message);
+        return;
+      } finally {
+        if (mounted) setState(() => _saving = false);
+      }
     }
     if (widget.onCommitDraft != null) {
       final name = _draft.name?.trim() ?? '';
@@ -219,7 +263,11 @@ class _ProfileStudioState extends ConsumerState<ProfileStudio> {
         ),
       );
     }
-    final catalog = ref.watch(profileRepositoryProvider).cosmetics();
+    final baseCatalog = ref.watch(profileRepositoryProvider).cosmetics();
+    final prices = ref.watch(profileEffectClientProvider) == null
+        ? const <String, int>{}
+        : ref.watch(profileEffectPricesProvider).value ?? const <String, int>{};
+    final catalog = _priced(baseCatalog, prices);
     return ListenableBuilder(
       listenable: widget.controller,
       builder: (context, _) {
@@ -241,6 +289,7 @@ class _ProfileStudioState extends ConsumerState<ProfileStudio> {
           expanded: expanded,
           onCategoryChanged: (value) => setState(() => _category = value),
           onSelected: (item) => setState(() {
+            _priceChanged = false;
             _draft = _draft.copyWith(loadout: _draft.loadout.equip(item));
           }),
         );
@@ -370,48 +419,61 @@ class _ProfileStudioState extends ConsumerState<ProfileStudio> {
                       top: BorderSide(color: AppColors.fieldBorder),
                     ),
                   ),
-                  child: Row(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      TextButton(
-                        key: const ValueKey('profile-studio-reset'),
-                        onPressed: _changed && !_pickingImage && !_saving
-                            ? () => setState(() {
-                                _draft = _original;
-                                _formRevision++;
-                                _effectReplay++;
-                              })
-                            : null,
-                        child: const Text('Буцаах'),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: FilledButton(
-                          key: const ValueKey('profile-studio-apply'),
-                          onPressed:
-                              _changed &&
-                                  affordable &&
-                                  !_pickingImage &&
-                                  !_saving
-                              ? () => _apply(catalog)
-                              : null,
-                          child: _pickingImage || _saving
-                              ? const SizedBox.square(
-                                  dimension: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : Text(
-                                  cost == null
-                                      ? 'Боломжгүй'
-                                      : !affordable
-                                      ? 'COIN хүрэлцэхгүй'
-                                      : cost > 0
-                                      ? 'Авах · $cost COIN'
-                                      : 'Хадгалах',
-                                  textAlign: TextAlign.center,
-                                ),
+                      if (_priceChanged)
+                        const Padding(
+                          padding: EdgeInsets.only(bottom: 8),
+                          child: Text(
+                            'Эффектийн үнэ өөрчлөгдлөө. Шинэ үнийг шалгана уу.',
+                          ),
                         ),
+                      Row(
+                        children: [
+                          TextButton(
+                            key: const ValueKey('profile-studio-reset'),
+                            onPressed: _changed && !_pickingImage && !_saving
+                                ? () => setState(() {
+                                    _draft = _original;
+                                    _priceChanged = false;
+                                    _formRevision++;
+                                    _effectReplay++;
+                                  })
+                                : null,
+                            child: const Text('Буцаах'),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: FilledButton(
+                              key: const ValueKey('profile-studio-apply'),
+                              onPressed:
+                                  _changed &&
+                                      affordable &&
+                                      !_pickingImage &&
+                                      !_saving
+                                  ? () => _apply(catalog)
+                                  : null,
+                              child: _pickingImage || _saving
+                                  ? const SizedBox.square(
+                                      dimension: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : Text(
+                                      cost == null
+                                          ? 'Боломжгүй'
+                                          : !affordable
+                                          ? 'COIN хүрэлцэхгүй'
+                                          : cost > 0
+                                          ? 'Авах · $cost COIN'
+                                          : 'Хадгалах',
+                                      textAlign: TextAlign.center,
+                                    ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),

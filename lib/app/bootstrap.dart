@@ -10,6 +10,7 @@ import '../core/catalog.dart';
 import '../core/catalog_loader.dart';
 import '../core/network/api_client.dart';
 import '../core/network/api_failure.dart';
+import '../core/network/profile_effect_prices.dart';
 import '../features/profile/application/account_controller.dart';
 import '../features/profile/application/bookmarks_controller.dart';
 import '../features/profile/data/api_account_repository.dart';
@@ -18,6 +19,7 @@ import '../features/profile/domain/account_profile.dart';
 import '../features/profile/domain/account_repository.dart';
 import '../features/rank/domain/rank_user.dart';
 import '../features/auth/application/mobile_auth_controller.dart';
+import '../features/admin/admin_api.dart';
 import '../features/auth/auth_module.dart';
 import '../features/auth/auth_session.dart';
 import '../features/auth/data/mobile_auth_api.dart';
@@ -67,12 +69,18 @@ Future<void> bootstrap() async {
     };
   }
 
-  final state = LocalState(DeviceStorage());
+  final storageNamespace = AppConfig.isLanDemo
+      ? 'lan:${AppConfig.apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}'
+      : null;
+  final state = LocalState(DeviceStorage(namespace: storageNamespace));
   await state.restore();
 
   final auth = MobileAuthController(
     api: MobileAuthApi(createApiDio(AppConfig.apiBaseUrl)),
-    store: MobileAuthStore(const SecureAuthKeyValueStorage()),
+    store: MobileAuthStore(
+      const SecureAuthKeyValueStorage(),
+      namespace: storageNamespace,
+    ),
     client: createApiDio(AppConfig.apiBaseUrl),
     platform: MobilePlatform.current,
   );
@@ -87,6 +95,7 @@ Future<void> bootstrap() async {
           client: contentClient,
           authenticatedClient: auth.client,
           publicClient: createApiDio(AppConfig.apiBaseUrl),
+          liveRefresh: AppConfig.isLanDemo,
         );
   // Reading history, chapter audio, comments and chat. Comments, history and
   // audio name series and chapters by the server's ids, so they are connected
@@ -172,6 +181,12 @@ Future<void> bootstrap() async {
         accountControllerProvider.overrideWithValue(account),
         bookmarksControllerProvider.overrideWithValue(bookmarks),
         apiDioProvider.overrideWithValue(auth.client),
+        if (AppConfig.isLanDemo)
+          adminApiProvider.overrideWithValue(AdminApi(auth.client)),
+        if (AppConfig.isLanDemo)
+          profileEffectClientProvider.overrideWithValue(
+            createApiDio(AppConfig.apiBaseUrl),
+          ),
         currentAccountChatUserProvider.overrideWith((ref) {
           void changed() => ref.invalidateSelf();
           auth.addListener(changed);
@@ -243,6 +258,7 @@ Future<void> bootstrap() async {
           (ref) => ref.watch(currentAccountChatUserProvider)?.id,
         ),
         catalogLoaderProvider.overrideWithValue(liveCatalog),
+        catalogAutoRefreshProvider.overrideWithValue(AppConfig.isLanDemo),
         catalogScopeProvider.overrideWith((ref) {
           if (liveCatalog == null) return 0;
           void changed() => ref.invalidateSelf();

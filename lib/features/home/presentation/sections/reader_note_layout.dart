@@ -1,4 +1,4 @@
-part of 'home_widgets.dart';
+part of 'reader_notes_section.dart';
 
 /// A full-width paragraph determines the space available for the bottom sprite.
 class _ReaderNoteSkinGeometry {

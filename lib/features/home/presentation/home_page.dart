@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/catalog.dart';
 import '../../../core/catalog_loader.dart';
+import '../../../core/widgets/catalog_auto_refresh.dart';
 import '../../reader/reader_routes.dart';
 import '../../../core/home_feed_data.dart';
 import '../../calendar/calendar_routes.dart';
@@ -127,7 +128,7 @@ class _CatalogHomeState extends ConsumerState<CatalogHome> {
         .whereType<MangaDetailData>()
         .take(8);
     final search = widget.searchLocation, profile = widget.profileLocation;
-    return ListenableBuilder(
+    final screen = ListenableBuilder(
       listenable: Listenable.merge([profileChanges, ?comments]),
       builder: (context, _) {
         return HomeScreen(
@@ -195,5 +196,11 @@ class _CatalogHomeState extends ConsumerState<CatalogHome> {
         );
       },
     );
+    return ref.watch(catalogAutoRefreshProvider) && loader != null
+        ? CatalogAutoRefresh(
+            onRefresh: () => loader.refresh(background: true),
+            child: screen,
+          )
+        : screen;
   }
 }

@@ -1,8 +1,10 @@
 import 'package:go_router/go_router.dart';
 
 import '../../core/media/media_player.dart';
+import '../../features/admin/admin_routes.dart';
 import '../../features/auth/auth_routes.dart';
 import '../../features/auth/auth_session.dart';
+import '../../features/home/home_routes.dart';
 import '../app_config.dart';
 import '../app_modules.dart';
 import '../shell/app_shell.dart';
@@ -15,7 +17,9 @@ GoRouter createRouter({
 }) {
   final tabs = modules.tabs;
   return GoRouter(
-    initialLocation: initialLocation ?? AppConfig.initialLocation,
+    initialLocation:
+        initialLocation ??
+        (session.isAdmin ? AdminRoutes.home : AppConfig.initialLocation),
     refreshListenable: session.changes,
     redirect: (_, state) {
       final isAuthRoute = const {
@@ -25,7 +29,11 @@ GoRouter createRouter({
         AuthRoutes.verifyResetCode,
         AuthRoutes.resetPassword,
       }.contains(state.uri.path);
-      return session.signedOut && !isAuthRoute ? AuthRoutes.login : null;
+      if (session.signedOut && !isAuthRoute) return AuthRoutes.login;
+      if (state.uri.path == AdminRoutes.home && !session.isAdmin) {
+        return HomeRoutes.home;
+      }
+      return null;
     },
     observers: [MediaNavigationObserver()],
     routes: [

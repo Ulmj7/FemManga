@@ -20,7 +20,9 @@ class ApiMangaRepository extends ChangeNotifier
     required this.client,
     required this.publicClient,
     required this.authenticatedClient,
+    this.liveRefresh = false,
   });
+  final bool liveRefresh;
   final Dio authenticatedClient;
   late final _api = CatalogApi(
     client: client,
@@ -54,7 +56,7 @@ class ApiMangaRepository extends ChangeNotifier
   CatalogRepository get snapshot => LocalCatalog(
     manga: [
       for (final item in _series.values)
-        (_details[item.id] ?? item).detail(
+        (liveRefresh ? item : _details[item.id] ?? item).detail(
           chapters: _chapters[item.id] ?? const [],
         ),
     ],
@@ -198,21 +200,24 @@ class ApiMangaRepository extends ChangeNotifier
   }
 
   @override
-  Future<void> refresh() {
+  Future<void> refresh({bool background = false}) {
     final pending = _refreshRequest;
     if (pending != null) return pending;
     late final Future<void> request;
-    request = _refresh().whenComplete(() {
+    request = _refresh(background: background).whenComplete(() {
       if (identical(_refreshRequest, request)) _refreshRequest = null;
     });
     return _refreshRequest = request;
   }
 
-  Future<void> _refresh() async {
+  Future<void> _refresh({required bool background}) async {
     final scope = _scope;
-    _home = _home.copyWith(state: feed.FeedState.loading);
-    homeError = null;
-    _notify();
+    final keepVisible = background && _home.state == feed.FeedState.ready;
+    if (!keepVisible) {
+      _home = _home.copyWith(state: feed.FeedState.loading);
+      homeError = null;
+      _notify();
+    }
     try {
       final responses = await Future.wait([
         _get(client, 'curation/home'),
@@ -327,11 +332,13 @@ class ApiMangaRepository extends ChangeNotifier
         item.detail();
       }
       _check(scope);
+      if (liveRefresh) _series.clear();
       _series.addAll(records);
       _featured = selected['HERO']!.map((s) => s.id).toList();
       _home = homeFeed;
+      homeError = null;
     } catch (error) {
-      if (_disposed || scope != _scope) return;
+      if (_disposed || scope != _scope || keepVisible) return;
       homeError = ApiFailure.from(error).message;
       _home = _home.copyWith(state: feed.FeedState.error);
     }
@@ -364,11 +371,19 @@ class ApiMangaRepository extends ChangeNotifier
           throw const FormatException('Episode identity mismatch');
         }
       }
+      final loadedPages = {
+        if (liveRefresh)
+          for (final previous in _chapters[id] ?? const <ChapterSummary>[])
+            if (previous.pages.isNotEmpty) previous.id: previous,
+      };
       final chapters = [
         for (final row in episodes)
           if (row['isDeleted'] != true &&
               (row['status'] == null || row['status'] == 'PUBLISHED'))
-            parseEpisode(row),
+            (row['hasAccess'] == false || row['isLocked'] == true
+                    ? null
+                    : loadedPages[row['id']]) ??
+                parseEpisode(row),
       ];
       final detail = series.detail(chapters: chapters);
       _check(scope);

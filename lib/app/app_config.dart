@@ -11,7 +11,9 @@ abstract final class AppConfig {
 
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'https://api-dev.dollsmanga.mn/api',
+    defaultValue: environment == 'lan'
+        ? ''
+        : 'https://api-dev.dollsmanga.mn/api',
   );
 
   static const bool useMockAccountData = bool.fromEnvironment(
@@ -44,40 +46,65 @@ abstract final class AppConfig {
     return uri != null &&
             uri.hasAuthority &&
             uri.host.isNotEmpty &&
+            uri.userInfo.isEmpty &&
             !uri.hasQuery &&
             !uri.hasFragment &&
-            (uri.scheme == 'https' || (isLocal && uri.scheme == 'http'))
+            (uri.scheme == 'https' ||
+                (uri.scheme == 'http' && (isLocal || isLanDemo)))
         ? uri
         : null;
   }
 
   static bool get isLocal => environment == 'local';
 
+  static const bool isLanDemo = environment == 'lan';
+
   static bool get isStaging => environment == 'staging';
 
   static bool get isProduction => environment == 'production';
 
   static void validate() {
-    if (!isLocal && !isStaging && !isProduction) {
+    if (!isLocal && !isStaging && !isProduction && !isLanDemo) {
       throw StateError('Unsupported APP_ENV: $environment');
     }
 
+    if (isLanDemo &&
+        (!kDebugMode ||
+            kIsWeb ||
+            defaultTargetPlatform != TargetPlatform.android)) {
+      throw StateError('APP_ENV=lan requires an Android debug build.');
+    }
+
     if (webBaseUrl.isNotEmpty && webOrigin == null) {
-      throw StateError('WEB_BASE_URL must be a valid HTTPS URL.');
+      throw StateError(
+        'WEB_BASE_URL must be a valid web URL for $environment.',
+      );
     }
 
-    if (isLocal) {
-      return;
+    final uri = _origin(apiBaseUrl);
+    if (uri == null) {
+      throw StateError(
+        isLanDemo
+            ? 'Set API_BASE_URL to the computer’s LAN API URL, including its API prefix.'
+            : 'API_BASE_URL must be a valid URL for $environment.',
+      );
     }
 
-    if (apiBaseUrl.isEmpty) {
-      throw StateError('API_BASE_URL is required for $environment.');
+    if (isLanDemo &&
+        (uri.host == 'localhost' ||
+            uri.host.endsWith('.localhost') ||
+            uri.host.startsWith('127.') ||
+            uri.host == '::1' ||
+            uri.host == '0.0.0.0' ||
+            uri.host == '10.0.2.2' ||
+            uri.host == '10.0.3.2')) {
+      throw StateError(
+        'Use the computer’s Wi-Fi or Ethernet IP in API_BASE_URL.',
+      );
     }
 
-    final uri = Uri.tryParse(apiBaseUrl);
-
-    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
-      throw StateError('API_BASE_URL must be a valid HTTPS URL.');
+    if (isLanDemo && useMockCatalog) {
+      throw StateError('APP_ENV=lan requires DOLLS_MOCK_CATALOG=false.');
     }
 
     if (isProduction && uri.host.contains('api-dev.')) {

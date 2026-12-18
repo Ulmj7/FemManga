@@ -6,7 +6,6 @@ import 'package:dollsmanga_mobile_app/features/manga/domain/manga.dart';
 import 'package:dollsmanga_mobile_app/features/manga/domain/manga_repository.dart';
 import 'package:dollsmanga_mobile_app/features/manga/presentation/catalog/catalog_page.dart';
 import 'package:dollsmanga_mobile_app/features/manga/presentation/catalog/widgets/catalog_results.dart';
-import 'package:dollsmanga_mobile_app/features/manga/presentation/catalog/widgets/manga_filter_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -327,7 +326,6 @@ void main() {
     expect(find.text('Манга сонирхох'), findsOneWidget);
     expect(find.text('3 манга'), findsOneWidget);
     expect(find.byType(CatalogResultGridTile), findsWidgets);
-    expect(find.byType(MangaFilterPanel), findsNothing);
     expect(find.byTooltip('Шүүх'), findsNothing);
     expect(find.byType(InputChip), findsNothing);
     expect(find.text('Мангаа хайж олоорой'), findsNothing);
@@ -397,7 +395,6 @@ void main() {
     expect(find.byKey(const ValueKey('catalog-grid-beta')), findsNothing);
     await _selectGenre(tester, null);
     expect(find.text('3 манга'), findsOneWidget);
-    expect(find.byType(MangaFilterPanel), findsNothing);
   });
 
   testWidgets('query and genre combine while clear preserves the genre', (

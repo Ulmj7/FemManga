@@ -78,6 +78,23 @@ void main() {
     await load;
   }
 
+  test('refresh keeps the current list on failure and coalesces overlapping requests', () async {
+    addTearDown(controller.dispose);
+    await loadCatalog();
+    final refresh = controller.refresh();
+    await controller.refresh();
+    expect(repository.requests, hasLength(2));
+    expect(controller.isLoading, isFalse);
+    repository.requests.last.completeError(StateError('Network unavailable'));
+    await refresh;
+    expect(_visibleIds(controller), ['moonlit', 'forge', 'garden', 'wind']);
+
+    final retry = controller.refresh();
+    repository.requests.last.complete([_catalog.last]);
+    await retry;
+    expect(_visibleIds(controller), ['wind']);
+  });
+
   test(
     'load exposes loading and then the injected repository catalog',
     () async {

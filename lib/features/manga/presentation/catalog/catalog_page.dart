@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/catalog_auto_refresh.dart';
 import '../../application/manga_catalog_controller.dart';
 import '../../domain/manga.dart';
 import '../../domain/catalog_options.dart';
@@ -15,10 +16,12 @@ class CatalogPage extends StatefulWidget {
   const CatalogPage({
     super.key,
     required this.repository,
+    this.autoRefresh = false,
     this.onMangaSelected,
   });
 
   final MangaRepository repository;
+  final bool autoRefresh;
   final ValueChanged<String>? onMangaSelected;
 
   @override
@@ -119,7 +122,7 @@ class _CatalogPageState extends State<CatalogPage> {
 
   @override
   Widget build(BuildContext context) {
-    return AnnotatedRegion(
+    final screen = AnnotatedRegion(
       value: AppTheme.systemUiOverlayStyle,
       child: Scaffold(
         backgroundColor: AppColors.background,
@@ -143,6 +146,12 @@ class _CatalogPageState extends State<CatalogPage> {
         ),
       ),
     );
+    return widget.autoRefresh && _catalogController.isRemote
+        ? CatalogAutoRefresh(
+            onRefresh: () => _catalogController.refresh(),
+            child: screen,
+          )
+        : screen;
   }
 
   Widget _buildHeader() {
@@ -410,7 +419,7 @@ class _CatalogPageState extends State<CatalogPage> {
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
     final columns = catalogGridColumns(width, scale);
     final tileWidth = (width - 32 - (columns - 1) * 14) / columns;
-    return CustomScrollView(
+    final results = CustomScrollView(
       key: const ValueKey('catalog-results-scroll'),
       controller: _resultsScroll,
       physics: const AlwaysScrollableScrollPhysics(),
@@ -581,6 +590,12 @@ class _CatalogPageState extends State<CatalogPage> {
           ),
       ],
     );
+    return _catalogController.isRemote
+        ? RefreshIndicator(
+            onRefresh: _catalogController.refresh,
+            child: results,
+          )
+        : results;
   }
 
   String _emptyResultDescription() {

@@ -5,9 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/catalog.dart';
+import '../../core/catalog_loader.dart';
 import '../../core/local_state.dart';
 import '../../core/media/media_player.dart';
 import '../../core/router/active_tab.dart';
+import '../../core/widgets/catalog_auto_refresh.dart';
 import '../manga_detail/manga_detail_routes.dart';
 import 'application/short_video_feed.dart';
 import 'data/short_videos_api.dart';
@@ -172,9 +174,22 @@ class _ReelsState extends ConsumerState<ReelsScreen> {
     if (feed.status == ShortVideoFeedStatus.idle) {
       scheduleMicrotask(feed.ensureLoaded);
     }
-    return ListenableBuilder(
+    final screen = ListenableBuilder(
       listenable: feed,
       builder: (context, _) => _screen(catalog, store, feed),
+    );
+    if (!ref.watch(catalogAutoRefreshProvider)) return screen;
+    return CatalogAutoRefresh(
+      onRefresh: () async {
+        await feed.refresh();
+        if (mounted &&
+            feed.videos.any(
+              (video) => ref.read(catalogProvider).find(video.seriesId) == null,
+            )) {
+          await ref.read(catalogLoaderProvider)?.refresh(background: true);
+        }
+      },
+      child: screen,
     );
   }
 

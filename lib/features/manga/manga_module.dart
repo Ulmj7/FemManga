@@ -27,6 +27,7 @@ class MangaModule {
         builder: (context, ref, _) => CatalogPage(
           key: ValueKey(ref.watch(catalogScopeProvider)),
           repository: repository,
+          autoRefresh: ref.watch(catalogAutoRefreshProvider),
           onMangaSelected: (id) => context.push(detailLocation(id)),
         ),
       ),

@@ -10,7 +10,12 @@ abstract interface class LocalStorage {
 }
 
 class DeviceStorage implements LocalStorage {
-  static const _key = 'dolls.prototype.v1';
+  DeviceStorage({String? namespace})
+    : _key = namespace == null
+          ? 'dolls.prototype.v1'
+          : 'dolls.prototype.v1.$namespace';
+
+  final String _key;
   final _storage = const FlutterSecureStorage();
   @override
   Future<String?> read() => _storage.read(key: _key);

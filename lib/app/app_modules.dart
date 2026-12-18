@@ -1,4 +1,7 @@
+import 'package:go_router/go_router.dart';
+
 import '../core/router/app_module.dart';
+import '../features/admin/admin_module.dart';
 import '../features/auth/auth_module.dart';
 import '../features/calendar/calendar_module.dart';
 import '../features/chat/chat_module.dart';
@@ -21,45 +24,47 @@ class AppModules {
   const AppModules({
     this.auth = const AuthModule(),
     this.manga = const MangaModule(),
-    this.chat = const ChatModule(),
   });
 
   final AuthModule auth;
   final MangaModule manga;
-  final ChatModule chat;
 
-  /// Bottom-navigation tabs, in display order.
+  /// Bottom-navigation tabs, left to right.
+  ///
+  /// Each entry is one tab: its icon and its screens move together, so
+  /// swapping two entries swaps the two tabs. Ctrl+click a module to open it.
   List<TabModule> get tabs => [
     HomeModule(
-      childRoutes: [
-        ...manga.homeRoutes(
-          detailLocation: (id) =>
-              MangaDetailRoutes.location(HomeRoutes.home, id),
-        ),
-        MangaDetailModule.route(),
-        ProfileModule.route(),
-      ],
+      childRoutes: _homeRoutes,
       searchLocation: MangaRoutes.catalog,
       profileLocation: ProfileRoutes.location(HomeRoutes.home, 'you'),
     ),
-    CalendarModule(
-      childRoutes: [MangaDetailModule.route(), ProfileModule.route()],
-    ),
-    ReelsModule(
-      childRoutes: [MangaDetailModule.route(), ProfileModule.route()],
-    ),
+    CalendarModule(childRoutes: _detailRoutes),
+    ReelsModule(childRoutes: _detailRoutes),
     const RankModule(),
-    ChatModule(
-      tabPath: chat.tabPath,
-      childRoutes: [...chat.childRoutes, ProfileModule.route()],
-    ),
+    ChatModule(childRoutes: [ProfileModule.route()]),
   ];
 
   /// Full-screen features outside the tabs.
   List<AppModule> get rootModules => [
+    const AdminModule(),
     const ReaderModule(),
     const SettingsModule(),
     auth,
     const DebugModule(),
+  ];
+
+  /// Manga detail and profile, opened on top of a tab.
+  List<RouteBase> get _detailRoutes => [
+    MangaDetailModule.route(),
+    ProfileModule.route(),
+  ];
+
+  /// Home also hosts the catalog and series pages.
+  List<RouteBase> get _homeRoutes => [
+    ...manga.homeRoutes(
+      detailLocation: (id) => MangaDetailRoutes.location(HomeRoutes.home, id),
+    ),
+    ..._detailRoutes,
   ];
 }

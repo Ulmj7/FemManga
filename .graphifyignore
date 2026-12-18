@@ -1,0 +1,13 @@
+# Build caches and generated output
+.dart_tool/
+build/
+# Binary media (app icons, cover art, golden screenshots, demo video):
+# no code relationships to extract
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.svg
+*.mp4
+# Font licence texts
+assets/fonts/

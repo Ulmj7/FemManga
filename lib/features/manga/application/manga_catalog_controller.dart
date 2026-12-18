@@ -15,6 +15,7 @@ class MangaCatalogController extends ChangeNotifier {
   List<Manga> _manga = const [];
   MangaFilter _filter = const MangaFilter();
   bool _isLoading = false, _isDisposed = false, _loadingMore = false;
+  bool _refreshing = false;
   String? _error, _remoteGenre, _remoteStatus, _moreError;
   List<SeriesStatus> _statuses = const [];
   List<CatalogGenre> _genres = const [];
@@ -49,21 +50,35 @@ class MangaCatalogController extends ChangeNotifier {
   List<Manga> get visibleManga =>
       isRemote ? _manga : _manga.where(_filter.matches).toList(growable: false);
 
-  Future<void> load() async {
+  Future<void> refresh() async {
+    if (_isLoading || _loadingMore || _refreshing) return;
+    _refreshing = true;
+    try {
+      await _load(keepResults: true);
+    } finally {
+      _refreshing = false;
+    }
+  }
+
+  Future<void> load() => _load(keepResults: false);
+
+  Future<void> _load({required bool keepResults}) async {
     _debounce?.cancel();
     final generation = ++_generation;
-    _isLoading = true;
-    _loadingMore = false;
-    _moreError = null;
-    _error = null;
-    _page = _pages = 0;
-    _notify();
+    if (!keepResults) {
+      _isLoading = true;
+      _loadingMore = false;
+      _moreError = null;
+      _error = null;
+      _page = _pages = 0;
+      _notify();
+    }
     try {
       final source = repository;
       if (source is SearchableMangaRepository) {
         final results = await Future.wait<Object>([
           genreBrowsing
-              ? source.fetchGenrePage(_remoteGenre!, sort: _seriesSort)
+              ? _loadGenrePages(source, generation)
               : source.search(
                   q: _filter.query,
                   genre: _remoteGenre,
@@ -91,8 +106,10 @@ class MangaCatalogController extends ChangeNotifier {
         _manga = manga;
         _total = manga.length;
       }
+      _error = null;
+      _moreError = null;
     } catch (error) {
-      if (_isDisposed || generation != _generation) return;
+      if (_isDisposed || generation != _generation || keepResults) return;
       _manga = const [];
       _error = error is ApiFailure
           ? error.message
@@ -105,8 +122,40 @@ class MangaCatalogController extends ChangeNotifier {
     }
   }
 
+  Future<GenreSeriesPage> _loadGenrePages(
+    SearchableMangaRepository source,
+    int generation,
+  ) async {
+    final slug = _remoteGenre!;
+    final sort = _seriesSort;
+    final lastPage = _page;
+    var result = await source.fetchGenrePage(slug, sort: sort);
+    final items = {for (final item in result.items) item.id: item};
+    while (!_isDisposed &&
+        generation == _generation &&
+        result.page < lastPage &&
+        result.hasNextPage) {
+      result = await source.fetchGenrePage(
+        slug,
+        sort: sort,
+        page: result.page + 1,
+      );
+      for (final item in result.items) {
+        items.putIfAbsent(item.id, () => item);
+      }
+    }
+    return GenreSeriesPage(
+      genre: result.genre,
+      items: items.values.toList(),
+      total: result.total,
+      page: result.page,
+      limit: result.limit,
+      totalPages: result.totalPages,
+    );
+  }
+
   Future<void> loadMore() async {
-    if (!hasMore || _isLoading || _loadingMore) return;
+    if (!hasMore || _isLoading || _loadingMore || _refreshing) return;
     final source = repository as SearchableMangaRepository;
     final generation = _generation;
     _loadingMore = true;

@@ -7,6 +7,9 @@ import 'package:dollsmanga_mobile_app/features/manga/data/api_manga_repository.d
 import 'mobile_auth_harness.dart';
 
 class CatalogHarness {
+  CatalogHarness({this.liveRefresh = false});
+
+  final bool liveRefresh;
   static const seriesA = '11111111-1111-4111-8111-111111111111';
   static const seriesB = '22222222-2222-4222-8222-222222222222';
   static const episodeA = '33333333-3333-4333-8333-333333333333';
@@ -29,6 +32,7 @@ class CatalogHarness {
       client: client,
       publicClient: publicClient,
       authenticatedClient: authenticatedClient,
+      liveRefresh: liveRefresh,
     );
   }
 

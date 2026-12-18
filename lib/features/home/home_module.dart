@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/media/media_player.dart';
 import '../../core/router/app_module.dart';
 import 'home_routes.dart';
 import 'presentation/home_page.dart';
@@ -24,17 +23,12 @@ class HomeModule extends TabModule {
   );
 
   @override
-  StatefulShellBranch get branch => StatefulShellBranch(
-    observers: [MediaNavigationObserver()],
-    routes: [
-      GoRoute(
-        path: HomeRoutes.home,
-        builder: (_, _) => CatalogHome(
-          searchLocation: searchLocation,
-          profileLocation: profileLocation,
-        ),
-        routes: childRoutes,
-      ),
-    ],
+  GoRoute get root => GoRoute(
+    path: HomeRoutes.home,
+    builder: (_, _) => CatalogHome(
+      searchLocation: searchLocation,
+      profileLocation: profileLocation,
+    ),
+    routes: childRoutes,
   );
 }

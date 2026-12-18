@@ -2,6 +2,7 @@ import 'package:dollsmanga_mobile_app/app/app_modules.dart';
 import 'package:dollsmanga_mobile_app/app/dolls_app.dart';
 import 'package:dollsmanga_mobile_app/core/catalog.dart';
 import 'package:dollsmanga_mobile_app/core/local_state.dart';
+import 'package:dollsmanga_mobile_app/features/admin/admin_routes.dart';
 import 'package:dollsmanga_mobile_app/features/auth/auth_module.dart';
 import 'package:dollsmanga_mobile_app/features/auth/auth_routes.dart';
 import 'package:dollsmanga_mobile_app/features/auth/auth_session.dart';
@@ -116,6 +117,41 @@ void main() {
     expect(find.text('Уншигч'), findsWidgets);
     expect(find.byKey(const ValueKey('profile-sign-out')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('an ADMIN sign-in opens Novelle Admin and can sign out', (
+    tester,
+  ) async {
+    final h = AuthHarness();
+    h.handler = (request) => request.path == 'auth/mobile/signin'
+        ? authReply({
+            ...h.credentials(),
+            'user': {...h.user(), 'role': 'ADMIN'},
+          })
+        : h.respond(request);
+    await mount(tester, h);
+    await login(tester);
+    expect(find.text('Novelle Admin'), findsOneWidget);
+    expect(find.text('Reader catalog'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Sign out'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LoginPage), findsOneWidget);
+    expect(find.text('Novelle Admin'), findsNothing);
+  });
+
+  testWidgets('admin routes require sign-in and the ADMIN role', (
+    tester,
+  ) async {
+    final h = AuthHarness();
+    await mount(tester, h, route: AdminRoutes.home);
+    expect(find.byType(LoginPage), findsOneWidget);
+    await login(tester);
+
+    GoRouter.of(tester.element(find.byTooltip('Нүүр'))).go(AdminRoutes.home);
+    await tester.pumpAndSettle();
+    expect(find.text('Novelle Admin'), findsNothing);
+    expect(find.byTooltip('Нүүр'), findsOneWidget);
   });
 
   testWidgets('Google sign-in sends the SDK token and opens Home', (

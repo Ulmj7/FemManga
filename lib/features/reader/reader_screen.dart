@@ -25,6 +25,8 @@ import '../../core/reader/reader_scroll_controller.dart';
 import 'reader_routes.dart';
 import 'reader_comments_page.dart';
 import 'widgets/episode_like_button.dart';
+import 'widgets/reader_chapter_picker.dart';
+import 'widgets/reader_controls.dart';
 import '../../core/theme/manga_detail_theme.dart';
 import '../../core/comments/comment_models.dart';
 import '../../core/comments/comment_sheet.dart';
@@ -1171,8 +1173,10 @@ class _ReaderState extends ConsumerState<ReaderScreen>
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               child: Row(
                 children: [
+                  // Bottom bar buttons, left to right: reorder the lines to
+                  // reorder the buttons. Ctrl+click a name to open it.
                   for (final control in <Widget>[
-                    _ReaderCompactAction(
+                    ReaderCompactAction(
                       tooltip: 'Өмнөх бүлэг',
                       onPressed: previous == null
                           ? null
@@ -1182,58 +1186,17 @@ class _ReaderState extends ConsumerState<ReaderScreen>
                         color: Colors.white,
                       ),
                     ),
-                    _ReaderCommentAction(
+                    ReaderCommentAction(
                       count: _commentCount(active, comments),
                       onPressed: () => _openCommentsPage(active),
                     ),
-                    Tooltip(
-                      message: 'Бүлэг сонгох',
-                      child: InkWell(
-                        onTap: () {
-                          _stopAutoScroll();
-                          _showChapterPicker(palette, ordered, active);
-                        },
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const Text(
-                              'Бүлэг',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: Color(0xB3FFFFFF),
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text.rich(
-                                TextSpan(
-                                  children: [
-                                    TextSpan(
-                                      text: active.numberLabel,
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
-                                    TextSpan(
-                                      text: ' / ${ordered.length}',
-                                      style: const TextStyle(
-                                        color: Color(0xB3FFFFFF),
-                                        fontSize: 11,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                    ReaderChapterButton(
+                      chapter: active,
+                      total: ordered.length,
+                      onPressed: () {
+                        _stopAutoScroll();
+                        _showChapterPicker(palette, ordered, active);
+                      },
                     ),
                     if (loader != null && !widget.offline)
                       EpisodeLikeButton(
@@ -1243,7 +1206,7 @@ class _ReaderState extends ConsumerState<ReaderScreen>
                         foreground: Colors.white,
                       )
                     else
-                      _ReaderCompactAction(
+                      ReaderCompactAction(
                         tooltip: 'Дуртай',
                         onPressed: _toggleFavourite,
                         child: AppSvgIcon(
@@ -1254,7 +1217,7 @@ class _ReaderState extends ConsumerState<ReaderScreen>
                           size: 21,
                         ),
                       ),
-                    _ReaderCompactAction(
+                    ReaderCompactAction(
                       tooltip: _autoScrolling
                           ? 'Автомат гүйлгэхийг зогсоох'
                           : 'Автомат гүйлгэх',
@@ -1275,7 +1238,7 @@ class _ReaderState extends ConsumerState<ReaderScreen>
                         size: 22,
                       ),
                     ),
-                    _ReaderCompactAction(
+                    ReaderCompactAction(
                       tooltip: 'Дараагийн бүлэг',
                       onPressed: next == null
                           ? null
@@ -1323,7 +1286,7 @@ class _ReaderState extends ConsumerState<ReaderScreen>
   Widget _audioButton(MangaDetailPalette palette, ChapterSummary active) {
     final service = audioService;
     if (service == null) {
-      return _ReaderToolbarButton(
+      return ReaderToolbarButton(
         tooltip: active.audio == null
             ? 'Энэ бүлэгт дуу байхгүй'
             : _audioPlaying && _audioChapterId == active.id
@@ -1344,7 +1307,7 @@ class _ReaderState extends ConsumerState<ReaderScreen>
         final state = service.stateOf(active.id);
         final available = state.availability == AudioAvailability.available;
         final playing = _audioPlaying && _audioChapterId == active.id;
-        return _ReaderToolbarButton(
+        return ReaderToolbarButton(
           key: const ValueKey('reader-audio-button'),
           tooltip: switch (state.availability) {
             AudioAvailability.available =>
@@ -1550,7 +1513,7 @@ class _ReaderState extends ConsumerState<ReaderScreen>
     useSafeArea: true,
     backgroundColor: Colors.transparent,
     barrierColor: Colors.black.withValues(alpha: .58),
-    builder: (sheetContext) => _ReaderChapterPicker(
+    builder: (sheetContext) => ReaderChapterPicker(
       palette: palette,
       chapters: chapters,
       current: current,
@@ -2066,7 +2029,7 @@ class _ReaderState extends ConsumerState<ReaderScreen>
                                       color: ReaderOptionsMenu.backgroundColor,
                                       child: Row(
                                         children: [
-                                          _ReaderToolbarButton(
+                                          ReaderToolbarButton(
                                             tooltip: 'Буцах',
                                             asset: AppIconAssets.arrowLeft,
                                             color: Colors.white,
@@ -2193,444 +2156,4 @@ class _ReaderState extends ConsumerState<ReaderScreen>
       ),
     );
   }
-}
-
-class _ReaderToolbarButton extends StatelessWidget {
-  const _ReaderToolbarButton({
-    super.key,
-    required this.tooltip,
-    this.icon,
-    this.asset,
-    this.muted = false,
-    required this.color,
-    required this.onPressed,
-  }) : assert(icon != null || asset != null);
-
-  final String tooltip;
-  final IconData? icon;
-  final String? asset;
-  final bool muted;
-  final Color color;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) => IconButton(
-    tooltip: tooltip,
-    onPressed: onPressed,
-    style: IconButton.styleFrom(
-      minimumSize: const Size(48, 48),
-      backgroundColor: Colors.transparent,
-    ),
-    icon: asset == null
-        ? Icon(
-            icon,
-            color: color,
-            shadows: const [Shadow(color: Color(0x66000000), blurRadius: 8)],
-          )
-        : AppSvgIcon(
-            muted && asset == AppIconAssets.volume
-                ? AppIconAssets.volumeOff
-                : asset!,
-            color: color,
-            size: 21,
-          ),
-  );
-}
-
-class _ReaderCompactAction extends StatelessWidget {
-  const _ReaderCompactAction({
-    required this.tooltip,
-    required this.onPressed,
-    required this.child,
-    this.selected,
-    this.selectedColor,
-  });
-
-  final String tooltip;
-  final VoidCallback? onPressed;
-  final Widget child;
-  final bool? selected;
-  final Color? selectedColor;
-
-  @override
-  Widget build(BuildContext context) => IconButton(
-    isSelected: selected,
-    style: selected == true
-        ? IconButton.styleFrom(
-            backgroundColor: selectedColor?.withValues(alpha: .16),
-            side: BorderSide(
-              color: selectedColor?.withValues(alpha: .35) ?? Colors.white24,
-            ),
-          )
-        : null,
-    tooltip: tooltip,
-    onPressed: onPressed,
-    constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-    padding: EdgeInsets.zero,
-    disabledColor: Colors.white24,
-    icon: Opacity(opacity: onPressed == null ? .28 : 1, child: child),
-  );
-}
-
-class _ReaderCommentAction extends StatelessWidget {
-  const _ReaderCommentAction({required this.count, required this.onPressed});
-  final String? count;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    label: count == null
-        ? 'Сэтгэгдэл нээх'
-        : 'Сэтгэгдэл нээх, $count сэтгэгдэл',
-    child: Tooltip(
-      message: 'Сэтгэгдэл нээх',
-      child: InkWell(
-        key: const ValueKey('reader-comment-action'),
-        onTap: onPressed,
-        borderRadius: BorderRadius.circular(12),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-          child: Center(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const AppSvgIcon(
-                    AppIconAssets.messageSquare,
-                    color: Colors.white,
-                    size: 20,
-                  ),
-                  if (count != null) ...[
-                    const SizedBox(width: 3),
-                    Text(
-                      count!,
-                      key: const ValueKey('reader-comment-count'),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-class _QuickChapterComposer extends StatefulWidget {
-  const _QuickChapterComposer({
-    required this.target,
-    required this.chapterLabel,
-    required this.palette,
-  });
-
-  final String target, chapterLabel;
-  final MangaDetailPalette palette;
-
-  @override
-  State<_QuickChapterComposer> createState() => _QuickChapterComposerState();
-}
-
-class _QuickChapterComposerState extends State<_QuickChapterComposer> {
-  late final controller = TextEditingController(
-    text: CommentSession.drafts[widget.target],
-  );
-
-  @override
-  void initState() {
-    super.initState();
-    controller.addListener(_changed);
-  }
-
-  void _changed() {
-    if (controller.text.isEmpty) {
-      CommentSession.drafts.remove(widget.target);
-    } else {
-      CommentSession.drafts[widget.target] = controller.text;
-    }
-    if (mounted) setState(() {});
-  }
-
-  void _send() {
-    final text = controller.text.trim();
-    if (text.isEmpty) return;
-    CommentSession.threads
-        .putIfAbsent(widget.target, () => <LocalComment>[])
-        .add(LocalComment(text, false));
-    CommentSession.drafts.remove(widget.target);
-    Navigator.pop(context, true);
-  }
-
-  @override
-  void dispose() {
-    controller
-      ..removeListener(_changed)
-      ..dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AnimatedPadding(
-    duration: motion(context, 160),
-    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-    child: Align(
-      alignment: Alignment.bottomCenter,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 480),
-        child: Material(
-          color: widget.palette.surface.withValues(alpha: .96),
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              14,
-              12,
-              10,
-              MediaQuery.paddingOf(context).bottom + 12,
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Container(
-                  width: 30,
-                  height: 30,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: widget.palette.foreground.withValues(alpha: .08),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Text(
-                    'Т',
-                    style: TextStyle(
-                      color: widget.palette.foreground.withValues(alpha: .68),
-                      fontSize: 10,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 9),
-                Expanded(
-                  child: TextField(
-                    controller: controller,
-                    autofocus: true,
-                    minLines: 1,
-                    maxLines: 4,
-                    maxLength: 1000,
-                    style: TextStyle(
-                      color: widget.palette.foreground,
-                      fontSize: 13,
-                    ),
-                    decoration: InputDecoration(
-                      hintText: '${widget.chapterLabel}-т хариу бичих…',
-                      hintStyle: TextStyle(
-                        color: widget.palette.foreground.withValues(alpha: .42),
-                      ),
-                      counterText: '',
-                      border: InputBorder.none,
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(vertical: 7),
-                    ),
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Илгээх',
-                  onPressed: controller.text.trim().isEmpty ? null : _send,
-                  icon: Icon(
-                    Icons.arrow_upward_rounded,
-                    color: controller.text.trim().isEmpty
-                        ? widget.palette.foreground.withValues(alpha: .24)
-                        : widget.palette.foreground,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-class ReaderChrome extends StatelessWidget {
-  const ReaderChrome({super.key, required this.visible, required this.child});
-  final bool visible;
-  final Widget child;
-  @override
-  Widget build(BuildContext context) => IgnorePointer(
-    ignoring: !visible,
-    child: ExcludeSemantics(
-      excluding: !visible,
-      child: AnimatedOpacity(
-        opacity: visible ? 1 : 0,
-        duration: motion(context, 150),
-        child: child,
-      ),
-    ),
-  );
-}
-
-class _ReaderChapterPicker extends StatelessWidget {
-  const _ReaderChapterPicker({
-    required this.palette,
-    required this.chapters,
-    required this.current,
-    required this.onSelected,
-  });
-
-  final MangaDetailPalette palette;
-  final List<ChapterSummary> chapters;
-  final ChapterSummary current;
-  final ValueChanged<ChapterSummary> onSelected;
-
-  @override
-  Widget build(BuildContext context) => _ReaderSheetFrame(
-    palette: palette,
-    maxHeightFactor: .78,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          'Бүлэг сонгох',
-          style: TextStyle(
-            color: palette.foreground,
-            fontSize: 20,
-            fontWeight: FontWeight.w900,
-          ),
-        ),
-        const SizedBox(height: 14),
-        Flexible(
-          child: ListView.separated(
-            shrinkWrap: true,
-            itemCount: chapters.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 8),
-            itemBuilder: (context, index) {
-              final item = chapters[index];
-              final selected = item.id == current.id;
-              return Material(
-                color: selected
-                    ? palette.accent.withValues(alpha: .13)
-                    : palette.foreground.withValues(alpha: .045),
-                borderRadius: BorderRadius.circular(16),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(16),
-                  onTap: () => onSelected(item),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 13,
-                    ),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: selected
-                            ? palette.accent.withValues(alpha: .72)
-                            : palette.foreground.withValues(alpha: .07),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            readerChapterLabel(item),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: palette.foreground,
-                              fontSize: 14,
-                              fontWeight: selected
-                                  ? FontWeight.w800
-                                  : FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        if (!item.readable)
-                          Icon(
-                            Icons.lock_outline_rounded,
-                            size: 19,
-                            color: palette.foreground.withValues(alpha: .52),
-                          )
-                        else if (selected)
-                          Icon(
-                            Icons.check_circle_rounded,
-                            size: 20,
-                            color: palette.accent,
-                          )
-                        else
-                          Icon(
-                            Icons.chevron_right_rounded,
-                            color: palette.foreground.withValues(alpha: .35),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-class _ReaderSheetFrame extends StatelessWidget {
-  const _ReaderSheetFrame({
-    required this.palette,
-    required this.child,
-    this.maxHeightFactor = .68,
-  });
-
-  final MangaDetailPalette palette;
-  final Widget child;
-  final double maxHeightFactor;
-
-  @override
-  Widget build(BuildContext context) => Align(
-    alignment: Alignment.bottomCenter,
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 480),
-      child: Container(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * maxHeightFactor,
-        ),
-        padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
-        decoration: BoxDecoration(
-          color: palette.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-          border: Border(
-            top: BorderSide(color: palette.foreground.withValues(alpha: .08)),
-          ),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x66000000),
-              blurRadius: 28,
-              offset: Offset(0, -8),
-            ),
-          ],
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 34,
-              height: 4,
-              decoration: BoxDecoration(
-                color: palette.foreground.withValues(alpha: .72),
-                borderRadius: BorderRadius.circular(99),
-              ),
-            ),
-            const SizedBox(height: 20),
-            Flexible(child: child),
-          ],
-        ),
-      ),
-    ),
-  );
 }

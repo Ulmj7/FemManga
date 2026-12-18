@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../../core/app_theme.dart';
 import '../../core/home_feed_data.dart';
-import '../../core/widgets.dart';
 import 'data/mock_ranking.dart';
 import 'domain/ranking.dart';
-import 'presentation/home_widgets.dart';
-import 'presentation/ranking_section.dart';
+import 'presentation/sections/home_feed_error.dart';
+import 'presentation/sections/home_header.dart';
+import 'presentation/sections/home_poster_section.dart';
+import 'presentation/sections/ranking_section.dart';
+import 'presentation/sections/reader_notes_footer.dart';
+import 'presentation/sections/reader_notes_section.dart';
 import 'theater/theater_item.dart';
 import 'theater/theater_stage.dart';
 
@@ -66,9 +69,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final _scroll = ScrollController();
-  final _sectionKeys = {
-    for (final section in HomeSection.values) section: GlobalKey(),
-  };
+  final _notesKey = GlobalKey();
   bool _overlayOpen = false, _solidHeader = false, _theaterVisible = true;
   bool _notesVisible = false;
   double _theaterHeight = 360;
@@ -86,8 +87,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!_scroll.hasClients) return;
     final solid = _scroll.offset > 8 || widget.items.isEmpty;
     final visible = _scroll.offset < _theaterHeight - HomeHeader.height;
-    final box = _sectionKeys[HomeSection.readerNotes]?.currentContext
-        ?.findRenderObject();
+    final box = _notesKey.currentContext?.findRenderObject();
     final top = box is RenderBox && box.hasSize
         ? box.localToGlobal(Offset.zero).dy
         : null;
@@ -206,6 +206,63 @@ class _HomeScreenState extends State<HomeScreen> {
       ? child
       : RefreshIndicator(onRefresh: widget.onRefresh!, child: child);
 
+  /// Home sections from top to bottom. Each line is one section widget:
+  /// reorder the lines to reorder the screen, Ctrl+click a name to open it.
+  List<Widget> _sections(BuildContext context) {
+    final feed = widget.feed;
+    final placeholders =
+        feed.previewPlaceholders || feed.state == FeedState.loading;
+    final notesPlaceholders =
+        placeholders ||
+        (feed.notesState == FeedState.loading && feed.readerNotes.isEmpty);
+    return [
+      if (feed.state == FeedState.error)
+        HomeFeedError(message: widget.errorMessage, onRetry: widget.onRetry),
+      if (notesPlaceholders || feed.readerNotes.isNotEmpty)
+        ReaderNotesSection(
+          key: _notesKey,
+          autoplayEnabled:
+              widget.autoplayEnabled && _notesVisible && !_overlayOpen,
+          notes: feed.readerNotes,
+          placeholder: notesPlaceholders,
+          onNote: _note,
+          onUser: _user,
+        ),
+      ReaderNotesFooter(
+        errorMessage: widget.notesErrorMessage,
+        onRetry: widget.onNotesRetry,
+        onMore: widget.onMoreNotes,
+        loadingMore: widget.notesLoadingMore,
+      ),
+      if (placeholders || feed.latestChapters.isNotEmpty)
+        HomePosterSection(
+          title: 'Сүүлд орсон бүлэг',
+          items: feed.latestChapters,
+          chapter: feed.latestChapters.any((item) => item.chapterId != null),
+          onPreviewSelected: widget.onLatestChapterSelected,
+          posterHeight: 199,
+          placeholder: placeholders,
+          onSelected: _manga,
+          onMore: () => _openSection(
+            HomeSection.latestChapters,
+            'Сүүлд орсон бүлэг',
+            feed.latestChapters,
+          ),
+        ),
+      RankingSection(entries: widget.rankings, onSelected: _manga),
+      if (placeholders || feed.completed.isNotEmpty)
+        HomePosterSection(
+          title: 'Дууссан',
+          items: feed.completed,
+          placeholder: placeholders,
+          onSelected: _manga,
+          onMore: () =>
+              _openSection(HomeSection.completed, 'Дууссан', feed.completed),
+        ),
+      SizedBox(height: 94 + MediaQuery.paddingOf(context).bottom),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -217,12 +274,6 @@ class _HomeScreenState extends State<HomeScreen> {
         : size.width >= 768
         ? 520
         : (size.height * .42).clamp(360.0, 460.0);
-    final feed = widget.feed;
-    final placeholders =
-        feed.previewPlaceholders || feed.state == FeedState.loading;
-    final notesPlaceholders =
-        placeholders ||
-        (feed.notesState == FeedState.loading && feed.readerNotes.isEmpty);
     return Scaffold(
       body: SafeArea(
         bottom: false,
@@ -263,144 +314,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           constraints: const BoxConstraints(maxWidth: 1280),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              if (feed.state == FeedState.error)
-                                Padding(
-                                  padding: const EdgeInsets.all(24),
-                                  child: DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      color: AppColors.surface.withValues(
-                                        alpha: .82,
-                                      ),
-                                      borderRadius: BorderRadius.circular(16),
-                                      border: Border.all(
-                                        color: AppColors.homeCardBorder,
-                                      ),
-                                    ),
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 16,
-                                        vertical: 14,
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          const Icon(
-                                            Icons.cloud_off_rounded,
-                                            color: AppColors.muted,
-                                          ),
-                                          const SizedBox(width: 12),
-                                          Expanded(
-                                            child: Text(
-                                              widget.errorMessage ??
-                                                  'Контент ачаалж чадсангүй.',
-                                              style: TextStyle(
-                                                fontWeight: FontWeight.w600,
-                                              ),
-                                            ),
-                                          ),
-                                          if (widget.onRetry != null)
-                                            TextButton(
-                                              onPressed: widget.onRetry,
-                                              child: const Text(
-                                                'Дахин оролдох',
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              if (notesPlaceholders ||
-                                  feed.readerNotes.isNotEmpty)
-                                ReaderNotesSection(
-                                  autoplayEnabled:
-                                      widget.autoplayEnabled &&
-                                      _notesVisible &&
-                                      !_overlayOpen,
-                                  key: _sectionKeys[HomeSection.readerNotes],
-                                  notes: feed.readerNotes,
-                                  placeholder: notesPlaceholders,
-                                  onNote: _note,
-                                  onUser: _user,
-                                ),
-                              if (widget.notesErrorMessage case final message?)
-                                EmptyState(
-                                  'Сэтгэгдэл ачаалж чадсангүй',
-                                  message,
-                                  icon: Icons.chat_bubble_outline_rounded,
-                                  action: widget.onNotesRetry == null
-                                      ? null
-                                      : OutlinedButton(
-                                          key: const ValueKey(
-                                            'home-comments-retry',
-                                          ),
-                                          onPressed: widget.onNotesRetry,
-                                          child: const Text('Дахин оролдох'),
-                                        ),
-                                )
-                              else if (widget.onMoreNotes != null)
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 24,
-                                    vertical: 8,
-                                  ),
-                                  child: Align(
-                                    alignment: Alignment.centerLeft,
-                                    child: OutlinedButton(
-                                      key: const ValueKey('home-comments-more'),
-                                      onPressed: widget.notesLoadingMore
-                                          ? null
-                                          : widget.onMoreNotes,
-                                      child: Text(
-                                        widget.notesLoadingMore
-                                            ? 'Ачаалж байна…'
-                                            : 'Цааш үзэх',
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              if (placeholders ||
-                                  feed.latestChapters.isNotEmpty)
-                                HomePosterSection(
-                                  key: _sectionKeys[HomeSection.latestChapters],
-                                  title: 'Сүүлд орсон бүлэг',
-                                  items: feed.latestChapters,
-                                  chapter: feed.latestChapters.any(
-                                    (item) => item.chapterId != null,
-                                  ),
-                                  onPreviewSelected:
-                                      widget.onLatestChapterSelected,
-                                  posterHeight: 199,
-                                  placeholder: placeholders,
-                                  onSelected: _manga,
-                                  onMore: () => _openSection(
-                                    HomeSection.latestChapters,
-                                    'Сүүлд орсон бүлэг',
-                                    feed.latestChapters,
-                                  ),
-                                ),
-                              RankingSection(
-                                entries: widget.rankings,
-                                onSelected: _manga,
-                              ),
-                              if (placeholders || feed.completed.isNotEmpty)
-                                HomePosterSection(
-                                  key: _sectionKeys[HomeSection.completed],
-                                  title: 'Дууссан',
-                                  items: feed.completed,
-                                  placeholder: placeholders,
-                                  onSelected: _manga,
-                                  onMore: () => _openSection(
-                                    HomeSection.completed,
-                                    'Дууссан',
-                                    feed.completed,
-                                  ),
-                                ),
-                              SizedBox(
-                                height:
-                                    94 + MediaQuery.paddingOf(context).bottom,
-                              ),
-                            ],
+                            children: _sections(context),
                           ),
                         ),
                       ),

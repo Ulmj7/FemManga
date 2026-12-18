@@ -3,7 +3,7 @@ import 'package:dollsmanga_mobile_app/core/local_state.dart';
 import 'package:dollsmanga_mobile_app/features/reader/reader_routes.dart';
 import 'package:dollsmanga_mobile_app/app/app_modules.dart';
 import 'package:dollsmanga_mobile_app/core/catalog_loader.dart';
-import 'package:dollsmanga_mobile_app/features/home/presentation/home_widgets.dart';
+import 'package:dollsmanga_mobile_app/features/home/presentation/sections/home_poster_section.dart';
 import 'package:dollsmanga_mobile_app/features/manga/manga_module.dart';
 import 'package:dollsmanga_mobile_app/features/manga/manga_routes.dart';
 import 'package:dollsmanga_mobile_app/features/manga_detail/manga_detail_routes.dart';

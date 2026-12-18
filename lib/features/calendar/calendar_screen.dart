@@ -1,8 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart'
-    show SliverConstraints, SliverGridRegularTileLayout;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -15,6 +13,8 @@ import '../reader/reader_routes.dart';
 import 'application/schedule_providers.dart';
 import 'calendar_routes.dart';
 import 'domain/schedule.dart';
+import 'widgets/calendar_filter_bars.dart';
+import 'widgets/manhwa_tile.dart';
 
 export 'calendar_routes.dart' show CalendarSection;
 
@@ -213,14 +213,14 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                         ),
                       ),
                       const SizedBox(height: 14),
-                      _SectionBar(
+                      CalendarSectionBar(
                         selected: _section,
                         onSelected: _selectSection,
                       ),
                       if (_section == CalendarSection.schedule &&
                           (remote == null || days != null)) ...[
                         const SizedBox(height: 12),
-                        _WeekdayBar(
+                        WeekdayBar(
                           selected: selected,
                           weekdays: days == null
                               ? _weekdays
@@ -262,7 +262,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                     builder: (context, constraints) => SliverGrid.builder(
                       key: const ValueKey('manhwa-grid'),
                       itemCount: entries.length,
-                      gridDelegate: _ManhwaTile.gridDelegate(
+                      gridDelegate: ManhwaTile.gridDelegate(
                         context,
                         constraints,
                         showRelease: showCaption,
@@ -297,7 +297,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                             )
                                             .toString(),
                                 ),
-                          child: _ManhwaTile(
+                          child: ManhwaTile(
                             entry.manga,
                             showRelease: showCaption,
                             caption: entry.caption,
@@ -358,348 +358,3 @@ List<MangaDetailData> _resolve(
   CatalogRepository catalog,
   Iterable<String> ids,
 ) => ids.map(catalog.find).whereType<MangaDetailData>().toList(growable: false);
-
-class _SectionBar extends StatelessWidget {
-  const _SectionBar({required this.selected, required this.onSelected});
-
-  final CalendarSection selected;
-  final ValueChanged<CalendarSection> onSelected;
-
-  static const _items = [
-    (CalendarSection.all, 'Бүгд', Icons.dashboard_rounded),
-    (CalendarSection.schedule, 'Хувиарь', Icons.calendar_month_rounded),
-    (CalendarSection.recommended, 'Санал болгох', Icons.favorite_rounded),
-    (CalendarSection.latestChapters, 'Сүүлд орсон бүлэг', Icons.update_rounded),
-    (
-      CalendarSection.newReleases,
-      'Шинэ гаргалт',
-      Icons.notifications_active_rounded,
-    ),
-    (CalendarSection.completed, 'Дууссан', Icons.star_rounded),
-  ];
-
-  /// Just the buttons: no strip, outline or shadow around them. Each one is its
-  /// own pill, and the gold glow of the selected one is allowed to spill past
-  /// the row instead of being clipped.
-  @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    scrollDirection: Axis.horizontal,
-    clipBehavior: Clip.none,
-    padding: const EdgeInsets.symmetric(horizontal: 16),
-    child: Row(
-      spacing: 8,
-      children: [
-        for (final item in _items)
-          _GlassButton(
-            label: item.$2,
-            icon: item.$3,
-            selected: selected == item.$1,
-            onTap: () => onSelected(item.$1),
-          ),
-      ],
-    ),
-  );
-}
-
-class _WeekdayBar extends StatelessWidget {
-  const _WeekdayBar({
-    required this.selected,
-    required this.weekdays,
-    required this.onSelected,
-  });
-
-  final int selected;
-  final List<String> weekdays;
-  final ValueChanged<int> onSelected;
-
-  @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    scrollDirection: Axis.horizontal,
-    clipBehavior: Clip.none,
-    padding: const EdgeInsets.symmetric(horizontal: 16),
-    child: Row(
-      children: [
-        for (final day in weekdays.indexed)
-          Padding(
-            padding: const EdgeInsets.only(right: 7),
-            child: _GlassButton(
-              label: day.$2,
-              selected: selected == day.$1 + 1,
-              onTap: () => onSelected(day.$1 + 1),
-              compact: true,
-            ),
-          ),
-      ],
-    ),
-  );
-}
-
-class _GlassButton extends StatelessWidget {
-  const _GlassButton({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-    this.icon,
-    this.compact = false,
-  });
-
-  final String label;
-  final IconData? icon;
-  final bool selected, compact;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    selected: selected,
-    child: Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(28),
-      child: Ink(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: selected
-                ? const [AppColors.goldLight, AppColors.gold]
-                : [
-                    Colors.white.withValues(alpha: .09),
-                    Colors.white.withValues(alpha: .025),
-                  ],
-          ),
-          border: Border.all(
-            color: selected
-                ? AppColors.goldLight
-                : Colors.white.withValues(alpha: .12),
-          ),
-          borderRadius: BorderRadius.circular(28),
-          boxShadow: selected
-              ? [
-                  BoxShadow(
-                    color: AppColors.gold.withValues(alpha: .3),
-                    blurRadius: 12,
-                  ),
-                ]
-              : null,
-        ),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(28),
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: compact ? 14 : 15,
-              vertical: compact ? 9 : 11,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (icon != null) ...[
-                  Icon(
-                    icon,
-                    size: 18,
-                    color: selected ? Colors.white : AppColors.gold,
-                  ),
-                  const SizedBox(width: 7),
-                ],
-                Text(
-                  label,
-                  style: TextStyle(
-                    color: selected ? Colors.white : AppColors.text,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-class _ManhwaTile extends StatelessWidget {
-  const _ManhwaTile(
-    this.manga, {
-    required this.showRelease,
-    this.caption,
-    this.adult = false,
-    this.soon = false,
-  });
-
-  final MangaDetailData manga;
-  final bool showRelease, adult, soon;
-
-  /// Shown under the title instead of the release date.
-  final String? caption;
-
-  String? get _releaseLine {
-    if (caption != null) return caption;
-    final release = manga.nextRelease;
-    return release == null
-        ? null
-        : '${release.month}-р сарын ${release.day} · '
-              '${release.hour.toString().padLeft(2, '0')}:'
-              '${release.minute.toString().padLeft(2, '0')}';
-  }
-
-  static const _titleStyle = TextStyle(
-    color: AppColors.text,
-    fontSize: 14,
-    height: 1.15,
-    fontWeight: FontWeight.w700,
-  );
-  static const _releaseStyle = TextStyle(
-    color: AppColors.goldLight,
-    fontSize: 11,
-    fontWeight: FontWeight.w600,
-  );
-
-  static SliverGridDelegateWithMaxCrossAxisExtent gridDelegate(
-    BuildContext context,
-    SliverConstraints constraints, {
-    required bool showRelease,
-  }) {
-    // Keep the original grid proportions; grow only when text needs more room.
-    const original = SliverGridDelegateWithMaxCrossAxisExtent(
-      maxCrossAxisExtent: 210,
-      mainAxisSpacing: 18,
-      crossAxisSpacing: 10,
-      childAspectRatio: .52,
-    );
-    final layout =
-        original.getLayout(constraints) as SliverGridRegularTileLayout;
-    double textHeight(String text, TextStyle style, int lines) {
-      final painter = TextPainter(
-        text: TextSpan(
-          text: text,
-          style: DefaultTextStyle.of(context).style.merge(style),
-        ),
-        textScaler: MediaQuery.textScalerOf(context),
-        textDirection: Directionality.of(context),
-        locale: Localizations.maybeLocaleOf(context),
-        maxLines: lines,
-      )..layout(maxWidth: layout.childCrossAxisExtent);
-      final height = painter.height;
-      painter.dispose();
-      return height;
-    }
-
-    final requiredHeight =
-        layout.childCrossAxisExtent * 1.5 +
-        8 +
-        textHeight('Манга\nМанга', _titleStyle, 2) +
-        (showRelease
-            ? 4 + textHeight('10-р сарын 05 · 20:00', _releaseStyle, 1)
-            : 0);
-    final contentHeight = requiredHeight.ceilToDouble();
-    if (contentHeight <= layout.childMainAxisExtent) return original;
-    return SliverGridDelegateWithMaxCrossAxisExtent(
-      maxCrossAxisExtent: original.maxCrossAxisExtent,
-      mainAxisSpacing: original.mainAxisSpacing,
-      crossAxisSpacing: original.crossAxisSpacing,
-      childAspectRatio: original.childAspectRatio,
-      mainAxisExtent: contentHeight,
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    label: manga.title,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        AspectRatio(
-          aspectRatio: 2 / 3,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(14),
-            child: adult || soon
-                ? Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      MediaImage(manga.cover, fit: BoxFit.cover),
-                      if (soon) const _SoonScrim(),
-                      if (adult) const _AdultBadge(),
-                    ],
-                  )
-                : MediaImage(manga.cover, fit: BoxFit.cover),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          manga.title,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: _titleStyle,
-        ),
-        if (showRelease) ...[
-          if (_releaseLine case final line?) ...[
-            const SizedBox(height: 4),
-            Text(
-              line,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: _releaseStyle,
-            ),
-          ],
-        ],
-      ],
-    ),
-  );
-}
-
-/// Dims the poster of an announced series that cannot be opened yet. The label
-/// sits at the bottom: an announcement often has no thumbnail yet, and the
-/// placeholder icon is centred.
-class _SoonScrim extends StatelessWidget {
-  const _SoonScrim();
-
-  @override
-  Widget build(BuildContext context) => const ColoredBox(
-    color: Color(0x99000000),
-    child: Align(
-      alignment: Alignment.bottomCenter,
-      child: Padding(
-        padding: EdgeInsets.all(8),
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            'Тун удахгүй',
-            style: TextStyle(
-              color: AppColors.goldLight,
-              fontSize: 13,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-class _AdultBadge extends StatelessWidget {
-  const _AdultBadge();
-
-  @override
-  Widget build(BuildContext context) => Positioned(
-    top: 6,
-    right: 6,
-    child: DecoratedBox(
-      decoration: BoxDecoration(
-        color: AppColors.danger,
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: const Padding(
-        padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-        child: Text(
-          '18+',
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 11,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-      ),
-    ),
-  );
-}

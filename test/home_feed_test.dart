@@ -6,7 +6,9 @@ import 'package:dollsmanga_mobile_app/core/app_theme.dart';
 import 'package:dollsmanga_mobile_app/features/home/home_screen.dart';
 import 'package:dollsmanga_mobile_app/core/home_feed_data.dart';
 import 'package:dollsmanga_mobile_app/core/router/active_tab.dart';
-import 'package:dollsmanga_mobile_app/features/home/presentation/home_widgets.dart';
+import 'package:dollsmanga_mobile_app/features/home/presentation/sections/home_header.dart';
+import 'package:dollsmanga_mobile_app/features/home/presentation/sections/reader_notes_section.dart';
+import 'package:dollsmanga_mobile_app/features/home/presentation/sections/skeleton_bar.dart';
 import 'package:dollsmanga_mobile_app/features/home/presentation/edge_compressing_carousel.dart';
 
 void main() {
@@ -74,7 +76,6 @@ void main() {
   testWidgets('empty feed hides notes and manga rows', (tester) async {
     await mount(tester, feed: const HomeFeedData());
     expect(find.byType(ReaderNotesSection), findsNothing);
-    expect(find.byType(MangaPreviewCard), findsNothing);
   });
 
   testWidgets('note goes directly to that manga comments without a sheet', (
@@ -125,7 +126,6 @@ void main() {
           readerNotes: [note],
         ),
       );
-      expect(find.byType(ContinueReadingSection), findsNothing);
       expect(find.byType(ReaderNotesSection), findsOneWidget);
       expect(find.text('Үргэлжлүүлэх'), findsNothing);
     },
@@ -286,7 +286,6 @@ void main() {
           continueReading: const [continueItem],
         ),
       );
-      expect(find.byType(ContinueReadingSection), findsNothing);
       expect(find.text('Үргэлжлүүлэх'), findsNothing);
       expect(
         find.byKey(const PageStorageKey('home-continue-reading')),
@@ -483,7 +482,6 @@ void main() {
       expect(find.text('Test chapter'), findsNothing);
       final poster = find.byKey(const ValueKey('continue-reading-test-manga'));
       expect(poster, findsNothing);
-      expect(find.byType(ContinueReadingSection), findsNothing);
       expect(selected, isNull);
     },
   );

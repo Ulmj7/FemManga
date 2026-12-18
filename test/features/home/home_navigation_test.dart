@@ -6,7 +6,9 @@ import 'package:dollsmanga_mobile_app/features/home/home_routes.dart';
 import 'package:dollsmanga_mobile_app/core/widgets/user_avatar.dart';
 import 'package:dollsmanga_mobile_app/features/chat/chat_navigation.dart';
 import 'package:dollsmanga_mobile_app/features/home/home_screen.dart';
-import 'package:dollsmanga_mobile_app/features/home/presentation/home_widgets.dart';
+import 'package:dollsmanga_mobile_app/features/home/presentation/sections/home_header.dart';
+import 'package:dollsmanga_mobile_app/features/home/presentation/sections/home_poster_section.dart';
+import 'package:dollsmanga_mobile_app/features/home/presentation/sections/reader_notes_section.dart';
 import 'package:dollsmanga_mobile_app/features/manga/data/mock_manga_repository.dart';
 import 'package:dollsmanga_mobile_app/features/manga_detail/manga_detail_screen.dart';
 import 'package:dollsmanga_mobile_app/features/manga_detail/manga_detail_routes.dart';
@@ -26,7 +28,7 @@ import 'package:dollsmanga_mobile_app/features/calendar/calendar_screen.dart';
 import 'package:dollsmanga_mobile_app/features/home/application/ranking_provider.dart';
 import 'package:dollsmanga_mobile_app/features/home/data/mock_ranking.dart';
 import 'package:dollsmanga_mobile_app/features/home/presentation/edge_compressing_carousel.dart';
-import 'package:dollsmanga_mobile_app/features/home/presentation/ranking_section.dart';
+import 'package:dollsmanga_mobile_app/features/home/presentation/sections/ranking_section.dart';
 import 'package:dollsmanga_mobile_app/features/home/presentation/weekly_top_manga_overlay.dart';
 import 'package:dollsmanga_mobile_app/features/home/theater/theater_stage.dart';
 import 'package:dollsmanga_mobile_app/features/home/theater/theater_item.dart';
@@ -100,7 +102,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(MangaDetailScreen), findsNothing);
       expect(homeScroll.offset, closeTo(before, .1));
-      expect(find.byType(ContinueReadingSection), findsNothing);
     },
   );
 
@@ -125,7 +126,6 @@ void main() {
       );
       store.checkpoint(checkpoint);
       await tester.pump();
-      expect(find.byType(ContinueReadingSection), findsNothing);
       expect(store.latest(item.mangaId)!.pageId, checkpoint.pageId);
       home.onMangaSelected!(item.mangaId);
       await tester.pumpAndSettle();
