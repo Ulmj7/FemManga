@@ -107,7 +107,10 @@ jobs:
           previous_image=''
           if [[ -n "$previous_container" ]]; then
             previous_image=$(docker inspect --format '{{.Image}}' "$previous_container")
-            docker image tag "$previous_image" novelle-api:rollback
+            # A running container can outlive its image record. Save the container itself then.
+            if ! docker image tag "$previous_image" novelle-api:rollback 2>/dev/null; then
+              docker container commit --pause=false "$previous_container" novelle-api:rollback >/dev/null
+            fi
           fi
 
           if docker compose up -d --no-build --pull never --wait --wait-timeout 90 api &&
