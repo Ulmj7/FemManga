@@ -120,3 +120,6 @@ jobs:
             fi
             exit 1
           fi
+
+      - name: Check that Novelle starts again after a reboot
+        run: bash deploy/pi/check-boot

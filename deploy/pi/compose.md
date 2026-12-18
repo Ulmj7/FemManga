@@ -52,6 +52,17 @@ sudo ./svc.sh status
 
 If the installation directory differs, use the directory where you ran `config.sh`. In the GitHub **Actions** tab, look for **Deploy Novelle to the Raspberry Pi** after pushing to private `main`. A manual run from private `main` also works. The workflow tests the API against temporary data, builds a commit-tagged image, waits for the service health check, and restores the previous image if the new service fails that check. The API may briefly restart during each deployment. If the earlier timer setup is running on this Pi, stop its timer and API before the first Compose deployment so port `8765` is available.
 
+## Keep Novelle running after a reboot
+
+Four things must start on their own when the Pi boots or regains power:
+
+- **The runner account's services.** Rootless Docker runs as that account's service, so the account needs lingering. Run `sudo loginctl enable-linger novelle-runner`.
+- **Rootless Docker.** Run `systemctl --user enable docker.service` as the runner account.
+- **The API container.** `compose.yaml` sets `restart: unless-stopped`, so Docker starts the container again. A container stopped with `docker stop` stays stopped until the next deployment.
+- **Tailscale and the runner.** Run `sudo systemctl enable tailscaled`. `tailscale serve --bg` keeps its proxy across reboots, and `svc.sh install` enables the runner service.
+
+Run `bash deploy/pi/check-boot` as the runner account to check all four. Each deployment runs it too, and the workflow fails when any item is missing. To test the setup, run `sudo reboot`, wait about a minute, and check `curl --fail http://127.0.0.1:8765/api/health` without logging in as the runner account.
+
 ## Bring the existing library over
 
 The Docker volume `novelle-library` holds the current FastAPI server's SQLite database and media. Both survive application rebuilds. PostgreSQL support and a data migration are separate from this first deployment. Back up the volume before database schema changes. Image rollback uses the same database and media.

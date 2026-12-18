@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Check that Novelle starts again by itself after the Pi reboots or loses power.
+# Run it as the account that owns the rootless Docker engine (the runner account).
+set -uo pipefail
+
+failures=0
+pass() { printf 'ok   %s\n' "$1"; }
+fail() {
+    printf 'FIX  %s\n     %s\n' "$1" "$2"
+    failures=$((failures + 1))
+}
+
+user=$(id -un)
+export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+
+# Rootless Docker is a service of this account, so it needs the account's
+# service manager to start at boot instead of at the first login.
+if [[ $(loginctl show-user "$user" --property=Linger --value 2>/dev/null) == yes ]]; then
+    pass "$user's services start at boot without a login"
+else
+    fail "$user's services wait for someone to log in" "sudo loginctl enable-linger $user"
+fi
+
+if [[ $(systemctl --user is-enabled docker.service 2>/dev/null) == enabled ]]; then
+    pass "Rootless Docker starts with $user's services"
+else
+    fail "Rootless Docker does not start at boot" "systemctl --user enable docker.service   (as $user)"
+fi
+
+container=$(docker ps --all --quiet --filter label=com.docker.compose.project=novelle \
+    --filter label=com.docker.compose.service=api 2>/dev/null | head -n 1)
+if [[ -z $container ]]; then
+    fail "No Novelle API container in $user's Docker" "Deploy with the workflow or run: docker compose up -d api"
+else
+    policy=$(docker inspect --format '{{.HostConfig.RestartPolicy.Name}}' "$container")
+    if [[ $policy == unless-stopped || $policy == always ]]; then
+        pass "The API container restarts with Docker (restart: $policy)"
+    else
+        fail "The API container stays stopped after a reboot (restart: ${policy:-none})" \
+            "Recreate it from compose.yaml: docker compose up -d --force-recreate api"
+    fi
+fi
+
+runners=$(systemctl list-unit-files 'actions.runner.*' --no-legend 2>/dev/null | awk '{print $1}')
+if [[ -z $runners ]]; then
+    fail "The GitHub runner is not installed as a service" \
+        "In the runner directory: sudo ./svc.sh install $user && sudo ./svc.sh start"
+else
+    for unit in $runners; do
+        if [[ $(systemctl is-enabled "$unit" 2>/dev/null) == enabled ]]; then
+            pass "GitHub runner $unit starts at boot"
+        else
+            fail "GitHub runner $unit does not start at boot" "sudo systemctl enable --now $unit"
+        fi
+    done
+fi
+
+if [[ $(systemctl is-enabled tailscaled.service 2>/dev/null) == enabled ]]; then
+    pass "Tailscale starts at boot"
+else
+    fail "Tailscale does not start at boot" "sudo systemctl enable --now tailscaled"
+fi
+
+# tailscale serve --bg stores its proxy in Tailscale's state, so it survives reboots.
+if serve=$(tailscale serve status 2>/dev/null); then
+    if grep -q '127.0.0.1:8765' <<<"$serve"; then
+        pass "Tailscale serves the API over HTTPS"
+    else
+        fail "Tailscale does not proxy to the API" "sudo tailscale serve --bg http://127.0.0.1:8765"
+    fi
+else
+    printf 'note Could not read the Tailscale proxy as %s. Check it with: sudo tailscale serve status\n' "$user"
+fi
+
+if ((failures)); then
+    printf '\n%d item(s) would keep Novelle down after a reboot.\n' "$failures"
+    exit 1
+fi
+printf '\nNovelle will start again after a reboot.\n'
