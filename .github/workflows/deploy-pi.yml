@@ -1,0 +1,54 @@
+name: Deploy Novelle to the Raspberry Pi
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: novelle-pi-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: ${{ github.repository == 'Ulmj7/NovelleDeploy' && github.event.repository.private && github.ref == 'refs/heads/main' }}
+    runs-on: [self-hosted, linux, ARM64, novelle-pi]
+    timeout-minutes: 30
+    env:
+      NOVELLE_IMAGE: novelle-api:${{ github.sha }}
+
+    steps:
+      - name: Check out the deployment commit
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Run the API tests with disposable data
+        run: |
+          test_image="novelle-api-test:$GITHUB_SHA"
+          trap 'docker image rm "$test_image" >/dev/null 2>&1 || true' EXIT
+          docker build --pull --target test --tag "$test_image" server
+          docker run --rm --network none "$test_image"
+
+      - name: Deploy and check the live API
+        run: |
+          previous_container=$(docker compose ps -q api)
+          previous_image=''
+          if [[ -n "$previous_container" ]]; then
+            previous_image=$(docker inspect --format '{{.Image}}' "$previous_container")
+            docker image tag "$previous_image" novelle-api:rollback
+          fi
+
+          docker compose build api
+          if docker compose up -d --no-build --wait --wait-timeout 90 api; then
+            docker compose ps api
+          else
+            docker compose logs --tail 100 api || true
+            if [[ -n "$previous_image" ]]; then
+              NOVELLE_IMAGE=novelle-api:rollback docker compose up -d --no-build --wait --wait-timeout 90 api
+            fi
+            exit 1
+          fi

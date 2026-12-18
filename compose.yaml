@@ -1,0 +1,27 @@
+name: novelle
+
+services:
+  api:
+    image: ${NOVELLE_IMAGE:-novelle-api:local}
+    build:
+      context: ./server
+      target: runtime
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777
+    ports:
+      - '127.0.0.1:8765:8765'
+    volumes:
+      - library:/var/lib/novelle
+    healthcheck:
+      test: ['CMD', 'python', '-c', 'from urllib.request import urlopen; urlopen("http://127.0.0.1:8765/api/health", timeout=2).close()']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  library:
+    name: novelle-library
