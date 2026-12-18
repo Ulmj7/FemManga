@@ -7,7 +7,7 @@ import 'rank_routes.dart';
 import 'rank_screen.dart';
 
 class RankModule extends TabModule {
-  const RankModule();
+  const RankModule({super.childRoutes});
 
   @override
   NavigationDestination get destination => const NavigationDestination(
@@ -17,6 +17,9 @@ class RankModule extends TabModule {
   );
 
   @override
-  GoRoute get root =>
-      GoRoute(path: RankRoutes.ranking, builder: (_, _) => const RankScreen());
+  GoRoute get root => GoRoute(
+    path: RankRoutes.ranking,
+    builder: (_, _) => const RankScreen(),
+    routes: childRoutes,
+  );
 }

@@ -260,6 +260,7 @@ class ApiMangaRepository extends ChangeNotifier
         'RECOMMENDED',
         'COMPLETED',
         'TOP_PICKS',
+        'MANHWA_RANK',
       ]) {
         final value = sections[key] ?? const [];
         if (value is! List) {
@@ -342,6 +343,9 @@ class ApiMangaRepository extends ChangeNotifier
                 continueReading: display['continueReading'] != false,
                 readerNotes: display['readerNotes'] != false,
                 topPicks: selected['TOP_PICKS']!
+                    .map((s) => s.preview())
+                    .toList(),
+                manhwaRanks: selected['MANHWA_RANK']!
                     .map((s) => s.preview())
                     .toList(),
                 announcement: noteId == null || noteText == null

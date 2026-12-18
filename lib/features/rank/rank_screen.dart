@@ -1,13 +1,28 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../core/catalog.dart';
+import '../../core/catalog_loader.dart';
+import '../../core/home_feed_data.dart';
 import '../../core/router/floating_tab_layout.dart';
 import '../../core/network/api_failure.dart';
+import '../manga_detail/manga_detail_routes.dart';
 import 'application/rank_providers.dart';
 import 'domain/rank_user.dart';
+import 'presentation/manhwa_podium.dart';
 import 'presentation/rank_style.dart';
 import 'presentation/rank_widgets.dart';
+import 'rank_routes.dart';
+
+const _overlayStyle = SystemUiOverlayStyle(
+  statusBarColor: Colors.transparent,
+  statusBarIconBrightness: Brightness.light,
+  statusBarBrightness: Brightness.dark,
+  systemNavigationBarColor: RankStyle.background,
+  systemNavigationBarIconBrightness: Brightness.light,
+);
 
 class RankScreen extends ConsumerStatefulWidget {
   const RankScreen({super.key});
@@ -59,6 +74,7 @@ class _RankScreenState extends ConsumerState<RankScreen>
 
   @override
   Widget build(BuildContext context) {
+    if (ref.watch(rankShowsManhwaProvider)) return _manhwaRanking();
     final source = ref.watch(rankRepositoryProvider);
     final state = source == null ? null : ref.watch(remoteRankUsersProvider);
     final users = source == null
@@ -74,13 +90,7 @@ class _RankScreenState extends ConsumerState<RankScreen>
         FloatingTabLayout.contentBottomInset(context) -
         FloatingTabLayout.contentGap;
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: const SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.light,
-        statusBarBrightness: Brightness.dark,
-        systemNavigationBarColor: RankStyle.background,
-        systemNavigationBarIconBrightness: Brightness.light,
-      ),
+      value: _overlayStyle,
       child: Scaffold(
         backgroundColor: const Color(0xFF10141B),
         body: SafeArea(
@@ -161,6 +171,7 @@ class _RankScreenState extends ConsumerState<RankScreen>
           child: Column(
             children: [
               Text(ApiFailure.from(error).message, textAlign: TextAlign.center),
+              const SizedBox(height: 16),
               OutlinedButton(
                 onPressed: () => ref.invalidate(remoteRankUsersProvider),
                 child: const Text('Дахин оролдох'),
@@ -239,6 +250,104 @@ class _RankScreenState extends ConsumerState<RankScreen>
     ],
   );
 
+  /// The top three manhwa Admin chose under Manage Home.
+  Widget _manhwaRanking() {
+    final home = ref.watch(catalogProvider).home;
+    final loader = ref.watch(catalogLoaderProvider);
+    final ranks = home.display?.manhwaRanks ?? const <MangaPreview>[];
+    final error = loader?.homeError;
+    final Widget body;
+    if (ranks.isNotEmpty) {
+      body = Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: ManhwaPodium(
+              items: ranks,
+              onOpen: (id) => context.push(
+                MangaDetailRoutes.location(RankRoutes.ranking, id),
+              ),
+            ),
+          ),
+        ),
+      );
+    } else if (home.state == FeedState.loading) {
+      body = const Padding(
+        padding: EdgeInsets.all(32),
+        child: CircularProgressIndicator(),
+      );
+    } else if (error != null && home.display == null) {
+      body = Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          children: [
+            Text(error, textAlign: TextAlign.center),
+            const SizedBox(height: 16),
+            OutlinedButton(
+              onPressed: loader?.refresh,
+              child: const Text('Дахин оролдох'),
+            ),
+          ],
+        ),
+      );
+    } else {
+      body = const Padding(
+        padding: EdgeInsets.all(24),
+        child: Text(
+          'Шилдэг манхва одоогоор сонгогдоогүй байна.',
+          textAlign: TextAlign.center,
+        ),
+      );
+    }
+    final content = Column(
+      children: [
+        _header(),
+        Text(
+          'Шилдэг 3 манхва',
+          textAlign: TextAlign.center,
+          style: RankStyle.type(
+            14,
+            weight: FontWeight.w500,
+            color: RankStyle.muted,
+          ),
+        ),
+        body,
+      ],
+    );
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: _overlayStyle,
+      child: Scaffold(
+        backgroundColor: const Color(0xFF10141B),
+        body: SafeArea(
+          bottom: false,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final scroll = SingleChildScrollView(
+                key: const PageStorageKey('rank-manhwa-scroll'),
+                physics: const AlwaysScrollableScrollPhysics(),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                  child: RankBackdrop(
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        bottom: FloatingTabLayout.contentBottomInset(context),
+                      ),
+                      child: content,
+                    ),
+                  ),
+                ),
+              );
+              return loader == null
+                  ? scroll
+                  : RefreshIndicator(onRefresh: loader.refresh, child: scroll);
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _header() => Semantics(
     header: true,
     child: SizedBox(
@@ -246,7 +355,7 @@ class _RankScreenState extends ConsumerState<RankScreen>
       height: 72,
       child: Center(
         child: Text(
-          'Leaderboard',
+          'Эрэмбэ',
           textAlign: TextAlign.center,
           style: RankStyle.type(20, color: Colors.white, height: 1.4),
         ),

@@ -240,6 +240,8 @@ Future<void> bootstrap() async {
         rankRepositoryProvider.overrideWithValue(
           ApiRankRepository(createApiDio(AppConfig.apiBaseUrl)),
         ),
+        // The Novelle server ranks manhwa, which Admin chooses, not readers.
+        rankShowsManhwaProvider.overrideWithValue(AppConfig.usesNovelleBackend),
         scheduleRepositoryProvider.overrideWithValue(
           ApiScheduleRepository(createApiDio(AppConfig.apiBaseUrl)),
         ),

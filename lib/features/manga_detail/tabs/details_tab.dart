@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -26,6 +27,7 @@ class DetailsTab extends ConsumerStatefulWidget {
     required this.scrollController,
     this.remoteCheckpoint,
     this.onHeaderVisibilityChanged,
+    this.headerVisibility,
   });
 
   final MangaDetailData manga;
@@ -36,6 +38,9 @@ class DetailsTab extends ConsumerStatefulWidget {
   final ReadingCheckpoint? remoteCheckpoint;
   final ScrollController scrollController;
   final ValueChanged<double>? onHeaderVisibilityChanged;
+
+  /// How visible the pinned bar is while the preview takes over the screen.
+  final ValueListenable<double>? headerVisibility;
 
   @override
   ConsumerState<DetailsTab> createState() => _DetailsTabState();
@@ -294,6 +299,25 @@ class _DetailsTabState extends ConsumerState<DetailsTab> {
     return true;
   }
 
+  /// The pinned bar fades out as the chapter preview reaches the top of the
+  /// screen. Text above the preview has scrolled under the bar by then and
+  /// would show through it, so it fades out first.
+  Widget _fadeWithHeader(Widget child) {
+    final visibility = widget.headerVisibility;
+    if (visibility == null) return child;
+    return ValueListenableBuilder<double>(
+      valueListenable: visibility,
+      child: child,
+      builder: (context, value, child) {
+        final opacity = ((value - .85) / .15).clamp(0.0, 1.0);
+        return IgnorePointer(
+          ignoring: opacity == 0,
+          child: Opacity(opacity: opacity, child: child),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final manga = widget.manga;
@@ -348,77 +372,81 @@ class _DetailsTabState extends ConsumerState<DetailsTab> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
-          key: const ValueKey('continue-summary'),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  if (manga.accessLabel case final access?
-                      when access != 'Үнэгүй бүлгүүд боломжтой')
-                    _SummaryBadge(
-                      text: access,
-                      color: palette.textOn(palette.background, opacity: .92),
-                      foreground: palette.background,
+        _fadeWithHeader(
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+            key: const ValueKey('continue-summary'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    if (manga.accessLabel case final access?
+                        when access != 'Үнэгүй бүлгүүд боломжтой')
+                      _SummaryBadge(
+                        text: access,
+                        color: palette.textOn(palette.background, opacity: .92),
+                        foreground: palette.background,
+                      ),
+                  ],
+                ),
+                if (manga.accessLabel != null &&
+                    manga.accessLabel != 'Үнэгүй бүлгүүд боломжтой')
+                  const SizedBox(height: 10),
+                AnimatedSize(
+                  duration: motion(context, 220),
+                  curve: Curves.easeOutCubic,
+                  child: Text(
+                    manga.description?.trim().isNotEmpty == true
+                        ? manga.description!
+                        : 'Мэдээлэл оруулаагүй.',
+                    maxLines: expanded ? null : 3,
+                    overflow: expanded ? null : TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: palette.textOn(palette.background, opacity: .82),
+                      fontSize: 13,
+                      height: 1.5,
                     ),
+                  ),
+                ),
+                Align(
+                  alignment: Alignment.center,
+                  child: IconButton(
+                    tooltip: expanded ? 'Хураах' : 'Дэлгэрүүлэх',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => setState(() => expanded = !expanded),
+                    icon: AnimatedRotation(
+                      turns: expanded ? .5 : 0,
+                      duration: motion(context, 180),
+                      child: Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        color: palette.foreground,
+                        size: 20,
+                      ),
+                    ),
+                  ),
+                ),
+                if (manga.featuredVideo case final video?) ...[
+                  const SizedBox(height: 4),
+                  FeaturedVideoCard(video: video, palette: palette),
                 ],
-              ),
-              if (manga.accessLabel != null &&
-                  manga.accessLabel != 'Үнэгүй бүлгүүд боломжтой')
-                const SizedBox(height: 10),
-              AnimatedSize(
-                duration: motion(context, 220),
-                curve: Curves.easeOutCubic,
-                child: Text(
-                  manga.description?.trim().isNotEmpty == true
-                      ? manga.description!
-                      : 'Мэдээлэл оруулаагүй.',
-                  maxLines: expanded ? null : 3,
-                  overflow: expanded ? null : TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: palette.textOn(palette.background, opacity: .82),
-                    fontSize: 13,
-                    height: 1.5,
-                  ),
-                ),
-              ),
-              Align(
-                alignment: Alignment.center,
-                child: IconButton(
-                  tooltip: expanded ? 'Хураах' : 'Дэлгэрүүлэх',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () => setState(() => expanded = !expanded),
-                  icon: AnimatedRotation(
-                    turns: expanded ? .5 : 0,
-                    duration: motion(context, 180),
-                    child: Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      color: palette.foreground,
-                      size: 20,
-                    ),
-                  ),
-                ),
-              ),
-              if (manga.featuredVideo case final video?) ...[
-                const SizedBox(height: 4),
-                FeaturedVideoCard(video: video, palette: palette),
               ],
-            ],
+            ),
           ),
         ),
         const SizedBox(height: 12),
         if (latest != null && checkpointChapter == null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: Text(
-              'Хадгалсан бүлэг олдсонгүй. Эхний бүлгийг харууллаа.',
-              style: TextStyle(
-                color: palette.textOn(palette.background, opacity: .65),
-                fontSize: 12,
+          _fadeWithHeader(
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Text(
+                'Хадгалсан бүлэг олдсонгүй. Эхний бүлгийг харууллаа.',
+                style: TextStyle(
+                  color: palette.textOn(palette.background, opacity: .65),
+                  fontSize: 12,
+                ),
               ),
             ),
           ),

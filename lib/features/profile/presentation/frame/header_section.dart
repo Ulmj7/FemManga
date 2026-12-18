@@ -52,6 +52,14 @@ class ProfileHeader extends StatelessWidget {
     this.coins,
   });
 
+  static const avatarLeft = 16.0;
+  static const decorationMargin = 22.0;
+
+  /// The avatar circle sits inside its decoration margin, so text lines up
+  /// with the circle — not the decoration box — for one straight left edge.
+  /// The account sections below the header use the same edge.
+  static const contentLeft = avatarLeft + decorationMargin;
+
   final String userName;
   final String? nickname;
   final String? bio;
@@ -74,11 +82,9 @@ class ProfileHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const avatarSize = 108.0;
-    const decorationMargin = 22.0;
-    const avatarLeft = 16.0;
-    // The avatar circle sits inside its decoration margin, so text lines up
-    // with the circle — not the decoration box — for one straight left edge.
-    const contentLeft = avatarLeft + decorationMargin;
+    const decorationMargin = ProfileHeader.decorationMargin;
+    const avatarLeft = ProfileHeader.avatarLeft;
+    const contentLeft = ProfileHeader.contentLeft;
     final coverHeight = (MediaQuery.sizeOf(context).height * .15)
         .clamp(108.0, 160.0)
         .toDouble();

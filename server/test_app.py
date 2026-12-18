@@ -272,6 +272,7 @@ class LanApiTest(unittest.TestCase):
             admin = {"Authorization": f"Bearer {reply.json()['accessToken']}"}
             initial = client.get("/api/admin/home", headers=admin).json()
             self.assertEqual(initial["sections"]["HERO"]["mode"], "auto")
+            self.assertEqual(initial["sections"]["MANHWA_RANK"]["mode"], "auto")
             self.assertEqual(client.get("/api/admin/home").status_code, 401)
             self.assertEqual(client.put("/api/admin/home", json={}).status_code, 401)
             self.assertEqual(client.put("/api/admin/home", headers=admin, json={
@@ -288,6 +289,24 @@ class LanApiTest(unittest.TestCase):
                                           files={"pages": ("1.png", image("blue"))})
                     self.assertEqual(chapter.status_code, 201)
                 first, second = ids
+                # Automatic ranks put the title with more chapters first.
+                more = client.post("/api/admin/chapters", headers=admin,
+                                   data={"seriesId": second, "chapterNumber": "2"},
+                                   files={"pages": ("1.png", image("blue"))})
+                self.assertEqual(more.status_code, 201, more.text)
+                ranked = client.get("/api/curation/home").json()["sections"]["MANHWA_RANK"]
+                self.assertLessEqual(len(ranked), 3)
+                ranked_ids = [row["series"]["id"] for row in ranked]
+                if first in ranked_ids and second in ranked_ids:
+                    self.assertLess(ranked_ids.index(second), ranked_ids.index(first))
+                self.assertEqual(client.put("/api/admin/home", headers=admin, json={
+                    "sections": {"MANHWA_RANK": {"mode": "manual",
+                                                 "seriesIds": [first, second, first]}},
+                }).status_code, 400)
+                too_many = [str(uuid4()) for _ in range(4)]
+                self.assertEqual(client.put("/api/admin/home", headers=admin, json={
+                    "sections": {"MANHWA_RANK": {"mode": "manual", "seriesIds": too_many}},
+                }).status_code, 400)
                 path = f"/api/admin/series/{first}"
                 for status in ("hiatus", "incomplete", "ongoing", "completed"):
                     changed = client.patch(path, data={"description": "", "status": status}, headers=admin)
@@ -300,6 +319,7 @@ class LanApiTest(unittest.TestCase):
                         "HERO": {"mode": "manual", "seriesIds": [second, first]},
                         "RECOMMENDED": {"mode": "hidden"},
                         "LATEST_CHAPTER": {"mode": "manual", "seriesIds": [first]},
+                        "MANHWA_RANK": {"mode": "manual", "seriesIds": [first, second]},
                     },
                     "continueReading": False,
                     "announcement": {"seriesId": second, "text": "Try this title"},
@@ -310,6 +330,8 @@ class LanApiTest(unittest.TestCase):
                 self.assertEqual([row["series"]["id"] for row in home["sections"]["HERO"]], [second, first])
                 self.assertEqual([row["series"]["id"] for row in home["sections"]["LATEST_CHAPTER"]], [first])
                 self.assertEqual(home["sections"]["LATEST_CHAPTER"][0]["series"]["homeChapter"]["number"], 1)
+                self.assertEqual([row["series"]["id"] for row in home["sections"]["MANHWA_RANK"]],
+                                 [first, second])
                 self.assertIn("RECOMMENDED", home["display"]["hiddenSections"])
                 self.assertFalse(home["display"]["continueReading"])
                 self.assertEqual(home["display"]["announcement"]["seriesId"], second)
@@ -318,6 +340,12 @@ class LanApiTest(unittest.TestCase):
                 self.assertEqual(client.delete(f"/api/admin/series/{second}", headers=admin).status_code, 204)
                 cleaned = client.get("/api/admin/home", headers=admin).json()
                 self.assertEqual(cleaned["sections"]["HERO"]["seriesIds"], [first])
+                self.assertEqual(cleaned["sections"]["MANHWA_RANK"]["seriesIds"], [first])
+                hidden = client.put("/api/admin/home", headers=admin, json={
+                    "sections": {"MANHWA_RANK": {"mode": "hidden", "seriesIds": [first]}},
+                })
+                self.assertEqual(hidden.status_code, 200, hidden.text)
+                self.assertEqual(client.get("/api/curation/home").json()["sections"]["MANHWA_RANK"], [])
                 self.assertIsNone(cleaned["announcement"])
             finally:
                 for series_id in ids:

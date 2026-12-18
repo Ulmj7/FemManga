@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../../core/app_theme.dart';
+import '../../../../core/widgets/app_wordmark.dart';
 import '../../../../core/widgets/user_avatar.dart';
 import '../home_design.dart';
 
@@ -59,36 +60,13 @@ class HomeHeader extends StatelessWidget {
           ),
           child: Row(
             children: [
+              // One word, like the sign-in screen.
               Expanded(
                 child: Semantics(
-                  label: 'Novelle',
                   header: true,
-                  child: const ExcludeSemantics(
-                    child: Text.rich(
-                      TextSpan(
-                        children: [
-                          TextSpan(
-                            text: 'Nov',
-                            style: TextStyle(
-                              fontSize: 23,
-                              fontStyle: FontStyle.italic,
-                              fontWeight: FontWeight.w500,
-                              letterSpacing: -1,
-                              color: AppColors.text,
-                            ),
-                          ),
-                          TextSpan(
-                            text: 'elle',
-                            style: TextStyle(
-                              fontSize: 10,
-                              letterSpacing: 3,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.gold,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                  child: const Align(
+                    alignment: Alignment.centerLeft,
+                    child: AppWordmark(),
                   ),
                 ),
               ),

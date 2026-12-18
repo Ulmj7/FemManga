@@ -86,12 +86,16 @@ class HomeDisplay {
     required this.continueReading,
     required this.readerNotes,
     this.topPicks = const [],
+    this.manhwaRanks = const [],
     this.announcement,
   });
 
   final Set<String> hiddenSections;
   final bool continueReading, readerNotes;
   final List<MangaPreview> topPicks;
+
+  /// The Rank tab's top three, in order.
+  final List<MangaPreview> manhwaRanks;
   final ({String seriesId, String text})? announcement;
 }
 

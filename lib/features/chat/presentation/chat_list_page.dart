@@ -50,24 +50,20 @@ class ChatListPage extends ConsumerWidget {
           }
           final communities = repository.communities();
           if (communities.isEmpty) {
-            return live == null
-                ? const EmptyState(
-                    'Чат хоосон байна',
-                    'Одоогоор нээлттэй коммунити алга.',
-                    icon: Icons.chat_bubble_outline,
-                  )
-                : Center(
-                    child: EmptyState(
-                      'Чат хоосон байна',
-                      'Одоогоор нээлттэй коммунити алга.',
-                      icon: Icons.chat_bubble_outline,
-                      action: OutlinedButton.icon(
+            return Center(
+              child: EmptyState(
+                'Чат хоосон байна',
+                'Одоогоор нээлттэй коммунити алга.',
+                icon: Icons.chat_bubble_outline,
+                action: live == null
+                    ? null
+                    : OutlinedButton.icon(
                         onPressed: live.loadRooms,
                         icon: const Icon(Icons.refresh_rounded),
                         label: const Text('Шинэчлэх'),
                       ),
-                    ),
-                  );
+              ),
+            );
           }
           final list = ListView.separated(
             // Pulling down must work even when the rooms fit on screen.

@@ -42,7 +42,7 @@ class AppModules {
     ),
     CalendarModule(childRoutes: _detailRoutes),
     ReelsModule(childRoutes: _detailRoutes),
-    const RankModule(),
+    RankModule(childRoutes: _detailRoutes),
     ChatModule(childRoutes: [ProfileModule.route()]),
   ];
 

@@ -18,4 +18,7 @@ final remoteRankUsersProvider = FutureProvider.autoDispose<List<RankUser>>(
   retry: (_, _) => null,
 );
 
+/// Whether the Rank tab shows the manhwa ranking instead of readers.
+final rankShowsManhwaProvider = Provider<bool>((ref) => false);
+
 final rankOwnAccountProvider = Provider<RankUser?>((ref) => null);

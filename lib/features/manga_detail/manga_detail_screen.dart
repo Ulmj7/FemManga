@@ -453,6 +453,7 @@ class _DetailState extends ConsumerState<MangaDetailScreen> {
                                     store: store,
                                     remoteCheckpoint: remoteCheckpoint,
                                     scrollController: scrollController,
+                                    headerVisibility: _headerVisibility,
                                     onHeaderVisibilityChanged: (value) {
                                       if (mounted && tab == DetailTab.details) {
                                         _headerVisibility.value = value;

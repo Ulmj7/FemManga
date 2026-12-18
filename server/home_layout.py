@@ -11,8 +11,9 @@ from sqlalchemy.orm import Mapped, Session, mapped_column
 from auth import admin_user
 from storage import Base, Series, engine
 
+# MANHWA_RANK is the Rank tab's top three, not a Home row.
 LIMITS = {"HERO": 8, "NEW_RELEASE": 10, "LATEST_CHAPTER": 10,
-          "RECOMMENDED": 10, "COMPLETED": 10, "TOP_PICKS": 5}
+          "RECOMMENDED": 10, "COMPLETED": 10, "TOP_PICKS": 5, "MANHWA_RANK": 3}
 router = APIRouter(prefix="/api/admin/home", dependencies=[Depends(admin_user)])
 
 
@@ -97,12 +98,13 @@ def curate(db, rows, chapters):
         "RECOMMENDED": picks,
         "COMPLETED": [key for key in recent_updates if by_id[key]["status"]["isCompleted"]],
         "TOP_PICKS": sorted(picks, key=lambda key: -len(published[key])),
+        "MANHWA_RANK": sorted(picks, key=lambda key: -len(published[key])),
     }
     sections = {}
     for key, default in defaults.items():
         view = layout.sections[key]
         ids = [str(value) for value in view.seriesIds] if view.mode == "manual" else default
-        if view.mode == "hidden" and key in {"HERO", "TOP_PICKS"}:
+        if view.mode == "hidden" and key in {"HERO", "TOP_PICKS", "MANHWA_RANK"}:
             ids = []
         if key == "LATEST_CHAPTER":
             ids = [value for value in ids if value in published]

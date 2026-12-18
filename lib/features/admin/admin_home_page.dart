@@ -13,6 +13,7 @@ const _sections = {
   'RECOMMENDED': ('Recommendations', 10),
   'COMPLETED': ('Completed', 10),
   'TOP_PICKS': ('Top picks', 5),
+  'MANHWA_RANK': ('Manhwa ranks · Rank tab top 3', 3),
 };
 
 class AdminHomePage extends ConsumerStatefulWidget {
@@ -161,7 +162,8 @@ class _AdminHomePageState extends ConsumerState<AdminHomePage> {
       }),
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          // Room above the field so its floating label is not clipped.
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
           child: DropdownButtonFormField<String>(
             key: ValueKey('$key-${_modes[key]}'),
             initialValue: _modes[key],

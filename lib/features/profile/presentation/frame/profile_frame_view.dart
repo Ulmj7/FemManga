@@ -22,25 +22,26 @@ const profileSections = <String, ProfileSectionBuilder>{
   'history': _historySection,
 };
 
+// The panels pad themselves by 16; shift them so their text starts on the
+// header's left edge instead of further left.
+Widget _alignedWithHeader(Widget panel) => SliverPadding(
+  padding: const EdgeInsets.only(left: ProfileHeader.contentLeft - 16),
+  sliver: SliverToBoxAdapter(child: panel),
+);
+
 Widget? _accountSection(BuildContext context, ProfileSectionContext section) =>
     section.view.isMe
-    ? SliverToBoxAdapter(
-        child: AccountDetailsPanel(ownerId: section.view.userId),
-      )
+    ? _alignedWithHeader(AccountDetailsPanel(ownerId: section.view.userId))
     : null;
 Widget? _bookmarksSection(
   BuildContext context,
   ProfileSectionContext section,
 ) => section.view.isMe
-    ? SliverToBoxAdapter(
-        child: AccountBookmarksPanel(ownerId: section.view.userId),
-      )
+    ? _alignedWithHeader(AccountBookmarksPanel(ownerId: section.view.userId))
     : null;
 Widget? _historySection(BuildContext context, ProfileSectionContext section) =>
     section.view.isMe
-    ? SliverToBoxAdapter(
-        child: AccountHistoryPanel(ownerId: section.view.userId),
-      )
+    ? _alignedWithHeader(AccountHistoryPanel(ownerId: section.view.userId))
     : null;
 
 /// Every section type the app can render. `app/` overrides it to add

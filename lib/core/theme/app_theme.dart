@@ -30,10 +30,13 @@ abstract final class AppTheme {
       titleLarge: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
       headlineSmall: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
     ),
+    // Android would put titles at the start; keep them centred on every
+    // platform, like the manhwa page already does.
     appBarTheme: const AppBarTheme(
       backgroundColor: AppColors.background,
       foregroundColor: AppColors.text,
       scrolledUnderElevation: 0,
+      centerTitle: true,
     ),
     cardTheme: CardThemeData(
       color: AppColors.surface,
