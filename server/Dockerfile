@@ -4,8 +4,9 @@ ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     NOVELLE_DATA_DIR=/var/lib/novelle
 
+# FileResponse uses /etc/mime.types to identify WebP covers on Python 3.12.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg \
+    && apt-get install -y --no-install-recommends ffmpeg media-types \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --uid 10001 --no-create-home novelle \
     && install -d -o novelle -g novelle /var/lib/novelle
