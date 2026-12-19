@@ -7,9 +7,11 @@ import 'package:dollsmanga_mobile_app/core/local_state.dart';
 import 'package:dollsmanga_mobile_app/features/admin/admin_api.dart';
 import 'package:dollsmanga_mobile_app/features/admin/admin_editor.dart';
 import 'package:dollsmanga_mobile_app/features/admin/admin_page.dart';
+import 'package:dollsmanga_mobile_app/features/admin/chapter_images.dart';
 import 'package:dollsmanga_mobile_app/features/auth/auth_session.dart';
 import 'package:dollsmanga_mobile_app/features/auth/domain/mobile_auth.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show MethodCall, MethodChannel;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,6 +22,29 @@ import '../../helpers/mobile_auth_harness.dart';
 import '../../helpers/pump_dolls_app.dart' show InMemoryStorage;
 
 void main() {
+  test('pages sort exactly as the server orders them', () {
+    final names = [
+      'page10.jpg',
+      '10.png',
+      'a1.png',
+      '2.png',
+      '1a.png',
+      'Page2.jpg',
+      '1.png',
+      'cover.webp',
+    ]..sort(comparePageNames);
+    expect(names, [
+      '1.png',
+      '1a.png',
+      '2.png',
+      '10.png',
+      'a1.png',
+      'cover.webp',
+      'Page2.jpg',
+      'page10.jpg',
+    ]);
+  });
+
   testWidgets('choosing a chapter folder shows its page count', (tester) async {
     final directory = Directory.systemTemp.createTempSync(
       'chapter-folder-test',
@@ -70,10 +95,27 @@ void main() {
     final originalPicker = FilePickerPlatform.instance;
     FilePickerPlatform.instance = _UploadFiles();
     addTearDown(() => FilePickerPlatform.instance = originalPicker);
+    final originalGallery = ChapterImages.gallery;
+    addTearDown(() => ChapterImages.gallery = originalGallery);
+    final picks = [
+      ['002.png', '001.png'],
+      ['010.png', 'cover.gif', '001.png'],
+    ];
+    ChapterImages.gallery = () async => [
+      for (final name in picks.removeAt(0))
+        // Native XFile names come from the path; sizes tell pages apart.
+        XFile.fromData(
+          Uint8List(int.tryParse(name.split('.').first) ?? 99),
+          path: '/picked/$name',
+        ),
+    ];
 
     final state = LocalState(InMemoryStorage());
     addTearDown(state.dispose);
-    final requests = <({String route, String series, List<String?> files})>[];
+    final requests =
+        <
+          ({String route, String series, List<String?> files, List<int> sizes})
+        >[];
     final dio = Dio(BaseOptions(baseUrl: 'http://example.test/api/'))
       ..httpClientAdapter = AuthAdapter((request) {
         if (request.data case final FormData form) {
@@ -81,6 +123,7 @@ void main() {
             route: request.path,
             series: Map.fromEntries(form.fields)['seriesId']!,
             files: [for (final file in form.files) file.value.filename],
+            sizes: [for (final file in form.files) file.value.length],
           ));
           return authReply({'id': 'uploaded'}, status: 201);
         }
@@ -136,12 +179,56 @@ void main() {
       find.widgetWithText(TextField, 'Chapter number'),
       '1',
     );
+    // The gallery picks several at once, and more can be added after.
     await tap('Choose page images');
     expect(find.text('2 pages selected'), findsOneWidget);
+    await tap('Add more images');
+    expect(find.text('3 pages selected'), findsOneWidget);
+    expect(
+      find.text(
+        'Skipped 1 file that is not JPG, PNG or WebP. '
+        'Skipped 1 already chosen image.',
+      ),
+      findsOneWidget,
+    );
+    final strip = find.byKey(const ValueKey('chapter-page-strip'));
+    Finder page(String name) => find.byKey(ValueKey('page-name:$name'));
+    List<String> order() => [
+      for (final widget in tester.widgetList(
+        find.descendant(
+          of: strip,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget.key is ValueKey<String> &&
+                (widget.key! as ValueKey<String>).value.startsWith(
+                  'page-name:',
+                ),
+          ),
+        ),
+      ))
+        (widget.key! as ValueKey<String>).value.substring('page-name:'.length),
+    ];
+    // Gallery names are opaque, so pages keep the order they were tapped.
+    expect(order(), ['002.png', '001.png', '010.png']);
+    await tester.tap(find.byKey(const ValueKey('remove-page-0')));
+    await tester.pumpAndSettle();
+    expect(order(), ['001.png', '010.png']);
+    // Hold a page, then drag it in front of another.
+    final drag = await tester.startGesture(tester.getCenter(page('010.png')));
+    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 100));
+    await drag.moveBy(const Offset(-40, 0));
+    await tester.pump();
+    await drag.moveBy(const Offset(-60, 0));
+    await tester.pump();
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(order(), ['010.png', '001.png']);
     await tap('Publish');
     expect(requests.single.route, 'admin/chapters');
     expect(requests.single.series, 'new-manhwa');
-    expect(requests.single.files, ['001.png', '002.png']);
+    // Numbered by position, so the server keeps the strip's order.
+    expect(requests.single.files, ['0001.png', '0002.png']);
+    expect(requests.single.sizes, [10, 1]);
 
     await tester.pageBack();
     await tester.pumpAndSettle();
@@ -200,25 +287,6 @@ class _UploadFiles extends FilePickerPlatform {
     expect(type, FileType.custom);
     expect(allowedExtensions, ['mp4']);
     return _TestFile('reel.mp4');
-  }
-
-  @override
-  Future<List<PlatformFile>> pickFiles({
-    String? dialogTitle,
-    String? initialDirectory,
-    FileType type = FileType.any,
-    List<String>? allowedExtensions,
-    Function(FilePickerStatus)? onFileLoading,
-    int compressionQuality = 0,
-    AndroidOptions androidOptions = const AndroidOptions(),
-    DarwinOptions darwinOptions = const DarwinOptions(),
-    WindowsOptions windowsOptions = const WindowsOptions(),
-    LinuxOptions linuxOptions = const LinuxOptions(),
-    WebOptions webOptions = const WebOptions(),
-  }) async {
-    expect(type, FileType.custom);
-    expect(allowedExtensions, ['jpg', 'jpeg', 'png', 'webp']);
-    return [_TestFile('001.png'), _TestFile('002.png')];
   }
 }
 

@@ -291,17 +291,22 @@ void homeCatalogNavigationTests() {
   }
 
   testWidgets(
-    'Home theater exposes eight catalog covers and every tap keeps its identity',
+    'Home theater shows every catalog title and every tap keeps its identity',
     (tester) async {
       await pumpDollsApp(tester, catalog: catalog);
       final stage = tester.widget<TheaterStage>(find.byType(TheaterStage));
-      expect(stage.items, hasLength(8));
-      expect(stage.items.map((item) => item.id), catalog.featuredIds.take(8));
-      expect(
-        stage.items.any((item) => item.id == catalog.featuredIds[8]),
-        isFalse,
-      );
-      for (var index = 0; index < 8; index++) {
+      // Featured picks lead, then the rest of the library follows.
+      final expected = [
+        ...catalog.featuredIds,
+        for (final manga in catalog.manga)
+          if (!catalog.featuredIds.contains(manga.id)) manga.id,
+      ];
+      expect(expected, hasLength(catalog.manga.length));
+      expect(stage.items.map((item) => item.id), expected);
+      // A whole library gets a counter instead of a row of dots.
+      expect(find.text('1 / ${expected.length}'), findsOneWidget);
+      expect(find.byKey(const ValueKey('indicator-0')), findsNothing);
+      for (var index = 0; index < stage.items.length; index++) {
         final item = stage.items[index];
         expect(item.title, catalog.find(item.id)!.title);
         expect(item.posterAssetPath, catalog.find(item.id)!.cover!.location);
@@ -315,6 +320,37 @@ void homeCatalogNavigationTests() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('an empty library keeps the cinema up with its empty poster', (
+    tester,
+  ) async {
+    await pumpDollsApp(
+      tester,
+      catalog: const LocalCatalog(home: HomeFeedData()),
+    );
+    final stage = tester.widget<TheaterStage>(find.byType(TheaterStage));
+    expect(stage.items.single.placeholder, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Admin hiding the carousel removes the cinema', (tester) async {
+    await pumpDollsApp(
+      tester,
+      catalog: LocalCatalog(
+        manga: catalog.manga,
+        featuredIds: catalog.featuredIds,
+        home: const HomeFeedData(
+          display: HomeDisplay(
+            hiddenSections: {'HERO'},
+            continueReading: false,
+            readerNotes: true,
+          ),
+        ),
+      ),
+    );
+    expect(find.byType(TheaterStage), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'cinema retains the featured manga when its catalog order changes',

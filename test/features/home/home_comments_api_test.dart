@@ -60,6 +60,13 @@ void main() {
     );
   }
 
+  /// Home opens on the cinema, so targets can start below the fold.
+  Future<void> tapCentered(WidgetTester tester, Finder finder) async {
+    await Scrollable.ensureVisible(tester.element(finder), alignment: .5);
+    await tester.pump();
+    await tester.tap(finder);
+  }
+
   List<ReaderNote> notes(WidgetTester tester) =>
       tester.widget<ReaderNotesSection>(find.byType(ReaderNotesSection)).notes;
 
@@ -91,23 +98,40 @@ void main() {
     },
   );
 
-  testWidgets(
-    'an empty admin selection hides notes without using demo comments',
-    (tester) async {
-      page([]);
-      await open(tester);
-      expect(server.requests, hasLength(1));
-      expect(find.byType(ReaderNotesSection), findsNothing);
-      expect(find.byKey(const ValueKey('home-comments-more')), findsNothing);
-      expect(find.text('Сүүлд орсон бүлэг'), findsOneWidget);
-      expect(
-        find.byKey(
-          const ValueKey('home-poster-Сүүлд орсон бүлэг-${ApiHarness.seriesA}'),
-        ),
-        findsOneWidget,
-      );
-    },
-  );
+  testWidgets('an empty server selection shows the four fixed Home comments', (
+    tester,
+  ) async {
+    page([]);
+    await open(tester);
+    expect(server.requests, hasLength(1));
+    expect(notes(tester).map((note) => note.displayName), [
+      'Саруул',
+      'Номин',
+      'Ану',
+      'Мишээл',
+    ]);
+    // They sit on the library's own titles, so the cards show real covers.
+    expect(notes(tester).map((note) => note.mangaId).toSet(), {
+      ApiHarness.seriesA,
+    });
+    expect(find.byKey(const ValueKey('home-comments-more')), findsNothing);
+    expect(find.byKey(const ValueKey('home-comments-retry')), findsNothing);
+    expect(find.text('Сүүлд орсон бүлэг'), findsOneWidget);
+    expect(
+      find.byKey(
+        const ValueKey('home-poster-Сүүлд орсон бүлэг-${ApiHarness.seriesA}'),
+      ),
+      findsOneWidget,
+    );
+    // A fixed comment has no thread; it opens its title.
+    await tapCentered(tester, find.textContaining('Зураглал нь үнэхээр гоё'));
+    await tester.pumpAndSettle();
+    final detail = tester.widget<MangaDetailScreen>(
+      find.byType(MangaDetailScreen),
+    );
+    expect(detail.id, ApiHarness.seriesA);
+    expect(detail.openComments, isFalse);
+  });
 
   testWidgets(
     'comment loading does not replace loaded catalog cards with skeletons',
@@ -133,7 +157,13 @@ void main() {
       );
       reply.complete(successReply({'comments': [], 'nextCursor': null}));
       await tester.pumpAndSettle();
-      expect(find.byType(ReaderNotesSection), findsNothing);
+      expect(notes(tester), hasLength(4));
+      expect(
+        tester
+            .widget<ReaderNotesSection>(find.byType(ReaderNotesSection))
+            .placeholder,
+        isFalse,
+      );
     },
   );
 
@@ -155,7 +185,10 @@ void main() {
     );
     expect(server.requests, hasLength(1));
     page([homeCommentJson()]);
-    await tester.tap(find.byKey(const ValueKey('home-comments-retry')));
+    await tapCentered(
+      tester,
+      find.byKey(const ValueKey('home-comments-retry')),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Түр хүлээнэ үү.'), findsNothing);
     expect(notes(tester).single.id, homeCommentA);
@@ -170,8 +203,7 @@ void main() {
     final reply = Completer<ResponseBody>();
     server.on('GET', 'comments/home', (_) => reply.future);
     final button = find.byKey(const ValueKey('home-comments-more'));
-    await tester.ensureVisible(button);
-    await tester.tap(button);
+    await tapCentered(tester, button);
     await tester.pump();
     expect(tester.widget<OutlinedButton>(button).onPressed, isNull);
     expect(find.text('Ачаалж байна…'), findsOneWidget);
@@ -199,15 +231,13 @@ void main() {
       (_) => errorReply(429, 'Түр хүлээнэ үү.'),
     );
     final more = find.byKey(const ValueKey('home-comments-more'));
-    await tester.ensureVisible(more);
-    await tester.tap(more);
+    await tapCentered(tester, more);
     await tester.pumpAndSettle();
     expect(notes(tester).single.id, homeCommentA);
     expect(find.text('Түр хүлээнэ үү.'), findsOneWidget);
     page([homeCommentJson(id: homeCommentB)]);
     final retry = find.byKey(const ValueKey('home-comments-retry'));
-    await tester.ensureVisible(retry);
-    await tester.tap(retry);
+    await tapCentered(tester, retry);
     await tester.pumpAndSettle();
     expect(notes(tester).map((note) => note.id), [homeCommentA, homeCommentB]);
     expect(server.requests.last.queryParameters['cursor'], homeCommentA);
@@ -222,14 +252,12 @@ void main() {
       (_) => errorReply(400, 'Cursor comment олдсонгүй'),
     );
     final more = find.byKey(const ValueKey('home-comments-more'));
-    await tester.ensureVisible(more);
-    await tester.tap(more);
+    await tapCentered(tester, more);
     await tester.pumpAndSettle();
     expect(find.text('Cursor comment олдсонгүй'), findsOneWidget);
     page([homeCommentJson(id: homeCommentB)]);
     final retry = find.byKey(const ValueKey('home-comments-retry'));
-    await tester.ensureVisible(retry);
-    await tester.tap(retry);
+    await tapCentered(tester, retry);
     await tester.pumpAndSettle();
     expect(server.requests.last.queryParameters.containsKey('cursor'), isFalse);
     expect(notes(tester).single.id, homeCommentB);
@@ -255,7 +283,7 @@ void main() {
   testWidgets('a series note opens that series comments', (tester) async {
     page([homeCommentJson()]);
     await open(tester);
-    await tester.tap(find.text('Сонгосон сэтгэгдэл'));
+    await tapCentered(tester, find.text('Сонгосон сэтгэгдэл'));
     await tester.pumpAndSettle();
     final detail = tester.widget<MangaDetailScreen>(
       find.byType(MangaDetailScreen),
@@ -269,7 +297,7 @@ void main() {
     (tester) async {
       page([homeCommentJson(episode: true)]);
       await open(tester);
-      await tester.tap(find.text('Сонгосон сэтгэгдэл'));
+      await tapCentered(tester, find.text('Сонгосон сэтгэгдэл'));
       await tester.pumpAndSettle();
       final reader = tester.widget<ReaderScreen>(find.byType(ReaderScreen));
       expect(reader.mangaId, ApiHarness.seriesA);
@@ -282,7 +310,8 @@ void main() {
   ) async {
     page([homeCommentJson()]);
     await open(tester);
-    await tester.tap(
+    await tapCentered(
+      tester,
       find.byKey(const ValueKey('reader-note-avatar-$homeCommentA')),
     );
     await tester.pumpAndSettle();
@@ -317,8 +346,7 @@ void main() {
         (_) => errorReply(429, List.filled(20, 'Түр хүлээнэ үү.').join(' ')),
       );
       final more = find.byKey(const ValueKey('home-comments-more'));
-      await tester.ensureVisible(more);
-      await tester.tap(more);
+      await tapCentered(tester, more);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('home-comments-retry')), findsOneWidget);
       expect(tester.takeException(), isNull);

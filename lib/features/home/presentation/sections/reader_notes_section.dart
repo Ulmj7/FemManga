@@ -60,6 +60,8 @@ class _ReaderNotesSectionState extends State<ReaderNotesSection>
   bool _foreground = true, _interacting = false, _autoMoving = false;
   int _generation = 0;
   int _prefix = 0;
+  // A jump ends the scroll it replaces, which reports back here mid-jump.
+  bool _normalizing = false;
 
   bool get _canAutoplay =>
       mounted &&
@@ -169,12 +171,22 @@ class _ReaderNotesSectionState extends State<ReaderNotesSection>
   }
 
   void _normalize() {
-    if (!_controller.hasClients || widget.notes.isEmpty || _extent <= 0) return;
+    if (_normalizing ||
+        !_controller.hasClients ||
+        widget.notes.isEmpty ||
+        _extent <= 0) {
+      return;
+    }
     final cycle = widget.notes.length * _extent;
     final start = _prefix * _extent;
     if (_prefix > 0 &&
         (_controller.offset >= start + cycle || _controller.offset < start)) {
-      _controller.jumpTo(start + (_controller.offset - start) % cycle);
+      _normalizing = true;
+      try {
+        _controller.jumpTo(start + (_controller.offset - start) % cycle);
+      } finally {
+        _normalizing = false;
+      }
     }
   }
 

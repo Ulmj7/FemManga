@@ -82,7 +82,8 @@ void main() {
     Finder section(String title) => find.byWidgetPredicate(
       (w) => w is HomePosterSection && w.title == title,
     );
-    expect(screen().items.map((item) => item.id), [first]);
+    // The featured pick leads; the rest of the library follows it.
+    expect(screen().items.map((item) => item.id), [first, second]);
     expect(section('Санал болгох'), findsOneWidget);
     expect(section('Дууссан'), findsNothing);
 

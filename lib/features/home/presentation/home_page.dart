@@ -17,6 +17,7 @@ import '../application/home_reading_progress.dart';
 import '../application/catalog_home_feed.dart';
 import '../application/trending_provider.dart';
 import '../application/home_comments_controller.dart';
+import '../data/static_reader_notes.dart';
 import '../domain/ranking.dart';
 import '../home_routes.dart';
 import '../home_screen.dart';
@@ -95,6 +96,11 @@ class _CatalogHomeState extends ConsumerState<CatalogHome> {
     MangaDetailRoutes.location(HomeRoutes.home, id, comments: true),
   );
 
+  /// The fixed comments have no thread; they lead to their title instead.
+  void _openStaticNote(ReaderNote note) {
+    if (note.mangaId.isNotEmpty) _openManga(note.mangaId);
+  }
+
   void _openNote(ReaderNote note) {
     final chapterId = note.chapterId;
     if (chapterId == null) {
@@ -137,20 +143,27 @@ class _CatalogHomeState extends ConsumerState<CatalogHome> {
                 ),
             ],
           };
-    final manga = catalog.featuredIds
-        .map(catalog.find)
-        .whereType<MangaDetailData>()
-        .take(8);
+    final heroHidden = display?.hiddenSections.contains('HERO') ?? false;
+    final manga = heroHidden
+        ? const <MangaDetailData>[]
+        : _theaterTitles(catalog);
     final search = widget.searchLocation, profile = widget.profileLocation;
     final screen = ListenableBuilder(
       listenable: Listenable.merge([profileChanges, ?comments, local]),
       builder: (context, _) {
+        // Once the server answers with no Home comments, the fixed ones stand in.
+        final staticNotes =
+            comments != null &&
+            !comments.loading &&
+            comments.error == null &&
+            comments.items.isEmpty;
         return HomeScreen(
           avatarPath:
               readProfileAvatarPath(ref, readCurrentUserId(ref)) ??
               currentUser?.avatarPath,
           profileName: currentUser?.name ?? '',
-          items: manga.isEmpty && catalog.home.previewPlaceholders
+          // An empty library keeps the cinema up until the first title lands.
+          items: manga.isEmpty && !heroHidden
               ? homeTheaterItems
               : manga
                     .map(
@@ -167,22 +180,39 @@ class _CatalogHomeState extends ConsumerState<CatalogHome> {
                 : display.continueReading
                 ? _continueReading(homeProgress(local, account?.id), catalog)
                 : const [],
-            readerNotes: comments?.items,
+            readerNotes: staticNotes
+                ? staticReaderNotes([
+                    for (final title in manga)
+                      (
+                        id: title.id,
+                        title: title.title,
+                        cover: title.cover?.location,
+                      ),
+                  ])
+                : comments?.items,
             notesState: comments == null
                 ? null
+                : staticNotes
+                ? FeedState.ready
                 : comments.loading && comments.items.isEmpty
                 ? FeedState.loading
                 : comments.error != null
                 ? FeedState.error
                 : FeedState.ready,
           ),
-          notesErrorMessage: comments?.error ?? comments?.moreError,
-          onNotesRetry: comments?.retry,
+          notesErrorMessage: staticNotes
+              ? null
+              : comments?.error ?? comments?.moreError,
+          onNotesRetry: staticNotes ? null : comments?.retry,
           onMoreNotes: comments != null && comments.hasMore
               ? comments.loadMore
               : null,
           notesLoadingMore: comments?.loadingMore ?? false,
-          onReaderNoteSelected: comments == null ? null : _openNote,
+          onReaderNoteSelected: comments == null
+              ? null
+              : staticNotes
+              ? _openStaticNote
+              : _openNote,
           errorMessage: loader?.homeError,
           onRetry: loader == null ? null : () => _reload(loader),
           onRefresh: loader == null && comments == null
@@ -229,6 +259,17 @@ class _CatalogHomeState extends ConsumerState<CatalogHome> {
           )
         : screen;
   }
+}
+
+/// Every title in the library: Admin's featured picks first, then the rest.
+List<MangaDetailData> _theaterTitles(CatalogRepository catalog) {
+  final seen = <String>{};
+  return [
+    for (final id in catalog.featuredIds)
+      if (catalog.find(id) case final manga? when seen.add(manga.id)) manga,
+    for (final manga in catalog.manga)
+      if (seen.add(manga.id)) manga,
+  ];
 }
 
 List<ContinueReadingItem> _continueReading(

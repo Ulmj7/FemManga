@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../core/catalog.dart';
 import '../../core/home_feed_data.dart' as feed;
+import '../../features/home/data/static_reader_notes.dart';
 import '../../features/manga/domain/manga.dart';
 import '../../features/manga/domain/manga_repository.dart';
 import '../../features/manga/presentation/manga_labels.dart';
@@ -70,49 +71,12 @@ CatalogRepository catalogFromManga(List<Manga> manga) {
   );
 }
 
-List<feed.ReaderNote> _readerNotes(List<Manga> manga) {
-  if (manga.isEmpty) return const [];
-  final comments = [
-    (
-      'Саруул',
-      'Зураглал нь үнэхээр гоё, дараагийн бүлгийг тэсэн ядан хүлээж байна!',
-      'assets/images/comments/saruul.jpg',
-      '1 өдрийн өмнө',
-    ),
-    (
-      'Номин',
-      'Дүрүүдийн харилцаа маш сонирхолтой өрнөж байна.',
-      'assets/images/comments/nomin.jpg',
-      '6 цагийн өмнө',
-    ),
-    (
-      'Ану',
-      'Энэ хэсгийн төгсгөл намайг бүр гайхшрууллаа.',
-      'assets/images/comments/anu.jpg',
-      '2 өдрийн өмнө',
-    ),
-    (
-      'Мишээл',
-      'Орой уншиж эхлээд зогсож чадсангүй, үнэхээр гоё манга байна.',
-      'assets/images/comments/saruul.jpg',
-      '3 өдрийн өмнө',
-    ),
-  ];
-  return [
-    for (final entry in comments.indexed)
-      feed.ReaderNote(
-        id: 'home-note-${entry.$1 + 1}',
-        userId: 'reader-${entry.$1 + 1}',
-        displayName: entry.$2.$1,
-        comment: entry.$2.$2,
-        mangaId: manga[entry.$1 % manga.length].id,
-        mangaTitle: manga[entry.$1 % manga.length].title,
-        avatarAssetPath: entry.$2.$3,
-        mangaCoverAssetPath: manga[entry.$1 % manga.length].coverPath,
-        publishedTimeLabel: entry.$2.$4,
-      ),
-  ];
-}
+List<feed.ReaderNote> _readerNotes(List<Manga> manga) => manga.isEmpty
+    ? const []
+    : staticReaderNotes([
+        for (final item in manga)
+          (id: item.id, title: item.title, cover: item.coverPath),
+      ]);
 
 MangaDetailData _detail(Manga item) => MangaDetailData(
   id: item.id,

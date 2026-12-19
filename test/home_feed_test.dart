@@ -462,6 +462,53 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('swiping notes past the last one loops without overflowing', (
+    tester,
+  ) async {
+    final previousTab = activeTabLocation.value;
+    activeTabLocation.value = null;
+    addTearDown(() => activeTabLocation.value = previousTab);
+    final notes = [
+      for (var i = 0; i < 4; i++)
+        ReaderNote(
+          id: 'loop-$i',
+          userId: 'user-$i',
+          displayName: 'Reader $i',
+          comment: 'Comment $i',
+          mangaId: 'test-manga',
+          mangaTitle: 'Test title',
+        ),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark,
+        home: Scaffold(
+          body: ReaderNotesSection(
+            notes: notes,
+            onNote: (_) {},
+            onUser: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final row = find.descendant(
+      of: find.byType(ReaderNotesSection),
+      matching: find.byType(ListView),
+    );
+    final controller = tester.widget<ListView>(row).controller!;
+    final start = controller.offset;
+    // One swipe per note brings the first note back round.
+    for (var i = 0; i < notes.length; i++) {
+      await tester.fling(row, const Offset(-200, 0), 1500);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.takeException(), isNull);
+    }
+    expect(controller.offset, closeTo(start, .5));
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets(
     'Home never renders Continue posters or invokes its legacy callback',
     (tester) async {

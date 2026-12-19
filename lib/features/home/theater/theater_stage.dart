@@ -315,7 +315,33 @@ class _TheaterStageState extends State<TheaterStage>
     _resetTimer();
   }
 
-  Widget _indicators() => Wrap(
+  /// Dots for a short line-up; a whole library gets a counter that fits one row.
+  static const _maxDots = 8;
+
+  Widget _indicators() => widget.items.length > _maxDots
+      ? Semantics(
+          liveRegion: true,
+          label: '${widget.items.length}-ээс ${_active + 1}-р бүтээл',
+          child: ExcludeSemantics(
+            child: Padding(
+              key: const ValueKey('theater-counter'),
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Text(
+                '${_active + 1} / ${widget.items.length}',
+                maxLines: 1,
+                style: const TextStyle(
+                  color: AppColors.goldLight,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ),
+        )
+      : _dots();
+
+  Widget _dots() => Wrap(
     alignment: WrapAlignment.center,
     children: [
       for (var i = 0; i < widget.items.length; i++)
