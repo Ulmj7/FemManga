@@ -1,7 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
-
-import '../media/media_player.dart';
 
 /// A feature that contributes routes to the app router.
 ///
@@ -13,25 +11,36 @@ abstract class AppModule {
   List<RouteBase> get routes => const [];
 }
 
-/// A feature that owns one bottom-navigation tab.
+/// One icon in the bottom bar and the screen it opens.
 ///
-/// A tab module only declares its icon ([destination]) and its first screen
-/// ([root]). The tab order comes from the list in `AppModules.tabs`.
-abstract class TabModule extends AppModule {
-  const TabModule({this.childRoutes = const []});
+/// To add an icon: copy `lib/features/hi/hi_module.dart`, fill in the
+/// blanks, and put its name in the list in `lib/app/app_modules.dart`.
+@immutable
+class TabModule {
+  const TabModule({
+    required this.label,
+    required this.icon,
+    this.selectedIcon,
+    required this.path,
+    required this.screen,
+    this.pages = const [],
+  });
 
-  /// Routes of other features that the app nests under this tab's root
-  /// (e.g. manga detail), so they keep the tab's navigation stack.
-  final List<RouteBase> childRoutes;
+  /// The icon's name, shown when it is held down and read by screen readers.
+  final String label;
 
-  /// Icon and label shown in the bottom bar.
-  NavigationDestination get destination;
+  /// The icon in the bar.
+  final Widget icon;
 
-  /// The tab's first screen. Nest [childRoutes] under it.
-  GoRoute get root;
+  /// Optional: the icon while its screen is open. Without it, [icon] is used.
+  final Widget? selectedIcon;
 
-  StatefulShellBranch get branch => StatefulShellBranch(
-    observers: [MediaNavigationObserver()],
-    routes: [root],
-  );
+  /// The screen's address, such as `/hi`. Every icon needs its own.
+  final String path;
+
+  /// The screen the icon opens.
+  final Widget screen;
+
+  /// Optional: more screens inside this tab, such as a chat thread.
+  final List<RouteBase> pages;
 }

@@ -38,11 +38,20 @@ GoRouter createRouter({
     observers: [MediaNavigationObserver()],
     routes: [
       StatefulShellRoute.indexedStack(
-        builder: (context, state, shell) => AppShell(
-          shell: shell,
-          destinations: [for (final tab in tabs) tab.destination],
-        ),
-        branches: [for (final tab in tabs) tab.branch],
+        builder: (context, state, shell) => AppShell(shell: shell, tabs: tabs),
+        branches: [
+          for (final tab in tabs)
+            StatefulShellBranch(
+              observers: [MediaNavigationObserver()],
+              routes: [
+                GoRoute(
+                  path: tab.path,
+                  builder: (_, _) => tab.screen,
+                  routes: [...tab.pages, ...modules.pagesInside(tab)],
+                ),
+              ],
+            ),
+        ],
       ),
       for (final module in modules.rootModules) ...module.routes,
     ],

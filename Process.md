@@ -77,10 +77,10 @@ lib/
     app_modules.dart               composition root: tab modules + root modules + cross-feature links
                                    (nests MangaDetailModule.route() and the catalog under the tabs)
     router/app_router.dart         createRouter({modules, initialLocation}) builds GoRouter from modules
-    shell/app_shell.dart           bottom NavigationBar; destinations come from TabModules; writes activeTabLocation
+    shell/app_shell.dart           floating bottom bar; icons come from AppModules.tabs; writes activeTabLocation
     catalog/manga_catalog_bridge.dart   List<Manga> → CatalogRepository (homepage contracts)
   core/                            shared, feature-agnostic (imports nothing from app/ or features/)
-    router/app_module.dart         AppModule { routes }, TabModule { childRoutes, destination, root } (branch is derived)
+    router/app_module.dart         AppModule { routes }, TabModule { label, icon, selectedIcon?, path, screen, pages }
     router/active_tab.dart         activeTabLocation: root path of the visible tab (e.g. /reels)
     theme/app_colors.dart          merged color tokens
     theme/app_theme.dart           ThemeData + systemUiOverlayStyle
@@ -111,21 +111,21 @@ lib/
 ```
 
 Rule: features depend on `core/` and, when they navigate to another feature, only on that feature's `*_routes.dart`
-constants or `*_navigation.dart` helpers. Features never import `app/`, and only `app/` composes features (a tab
-module receives other features' nested routes through `childRoutes`). `core/` imports neither `app/` nor `features/`.
-Every folder in `lib/features/` has a `<name>_module.dart` and `<name>_routes.dart`.
+constants or `*_navigation.dart` helpers. Features never import `app/`, and only `app/` composes features (other
+features' screens reach a tab through `AppModules.pagesInside`). `core/` imports neither `app/` nor `features/`.
+Every folder in `lib/features/` has a `<name>_module.dart`; a `<name>_routes.dart` is added once another feature links to it.
 All four rules are checked by `test/architecture/module_boundaries_test.dart`, so a violation fails `flutter test`.
 
 ## 6. Route table
 | Path | Owner | Navigator | Notes |
 |---|---|---|---|
-| `/home` | `HomeModule` (tab 0) | Home branch | theater home: `CatalogHome` → `HomeScreen` |
+| `/home` | `homeModule` (tab 0) | Home branch | theater home: `CatalogHome` → `HomeScreen` |
 | `/home/manga/:id?hero=` | `MangaDetailModule` | Home branch | detail (same helper nested in every tab) |
 | `/home/catalog` | `MangaModule.homeRoutes` | Home branch | **new** — search + status/genre filters |
-| `/calendar`, `/calendar/manga/:id` | `CalendarModule` (tab 1) | Calendar branch | schedule/list tiles open detail |
-| `/reels`, `/reels/manga/:id` | `ReelsModule` (tab 2) | Reels branch | |
-| `/ranking` | `RankModule` (tab 3) | Rank branch | local sample leaderboard; existing bundled avatars |
-| `/chat`, `/chat/user/:id` | `ChatModule` (tab 4) | Chat branch | thread/community subroutes belong to Chat |
+| `/calendar`, `/calendar/manga/:id` | `calendarModule` (tab 1) | Calendar branch | schedule/list tiles open detail |
+| `/reels`, `/reels/manga/:id` | `reelsModule` (tab 2) | Reels branch | |
+| `/ranking` | `rankModule` (tab 3) | Rank branch | local sample leaderboard; existing bundled avatars |
+| `/chat`, `/chat/user/:id`, `/chat/manga/:id` | `chatModule` (tab 4) | Chat branch | thread/community subroutes belong to Chat |
 | `/settings` | `SettingsModule` | root | existing module registered without adding a tab |
 | `/reader/:manga/:chapter?start=&offline=` | `ReaderModule` | root | no bottom nav |
 | `/login`, `/register`, `/forgot-password` | `AuthModule` | root | **new** — no bottom nav |

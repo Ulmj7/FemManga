@@ -605,9 +605,7 @@ void homeCatalogNavigationTests() {
         final shell = tester.widget<AppShell>(find.byType(AppShell));
         expect(
           shell.shell.currentIndex,
-          shell.destinations.indexWhere(
-            (destination) => destination.label == 'Календарь',
-          ),
+          shell.tabs.indexWhere((tab) => tab.label == 'Календарь'),
         );
         expect(router.routeInformationProvider.value.uri.path, '/calendar');
         expect(
@@ -620,9 +618,7 @@ void homeCatalogNavigationTests() {
         final returnedShell = tester.widget<AppShell>(find.byType(AppShell));
         expect(
           returnedShell.shell.currentIndex,
-          returnedShell.destinations.indexWhere(
-            (destination) => destination.label == 'Нүүр',
-          ),
+          returnedShell.tabs.indexWhere((tab) => tab.label == 'Нүүр'),
         );
         expect(scroll.offset, closeTo(before, .1));
         expect(tester.takeException(), isNull);

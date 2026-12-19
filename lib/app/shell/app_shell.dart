@@ -6,15 +6,16 @@ import 'package:go_router/go_router.dart';
 import '../../core/app_theme.dart';
 import '../../core/media/media_player.dart';
 import '../../core/router/active_tab.dart';
+import '../../core/router/app_module.dart';
 import '../../core/router/floating_tab_layout.dart';
 import '../../features/manga/manga_routes.dart';
 import '../../features/reels/reels_routes.dart';
 
-/// Bottom-navigation shell; tabs come from the tab modules.
+/// Bottom-navigation shell; the icons come from `AppModules.tabs`.
 class AppShell extends StatelessWidget {
-  const AppShell({super.key, required this.shell, required this.destinations});
+  const AppShell({super.key, required this.shell, required this.tabs});
   final StatefulNavigationShell shell;
-  final List<NavigationDestination> destinations;
+  final List<TabModule> tabs;
 
   @override
   Widget build(BuildContext context) {
@@ -44,7 +45,7 @@ class AppShell extends StatelessWidget {
                 blendBackgroundColor: path == ReelsRoutes.reels
                     ? AppColors.reelBackground
                     : null,
-                destinations: destinations,
+                tabs: tabs,
                 selectedIndex: shell.currentIndex,
                 onSelected: (index) {
                   MediaFocus.pauseAll();
@@ -64,12 +65,12 @@ class AppShell extends StatelessWidget {
 class _FloatingTabBar extends StatelessWidget {
   const _FloatingTabBar({
     this.blendBackgroundColor,
-    required this.destinations,
+    required this.tabs,
     required this.selectedIndex,
     required this.onSelected,
   });
 
-  final List<NavigationDestination> destinations;
+  final List<TabModule> tabs;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
   final Color? blendBackgroundColor;
@@ -109,13 +110,10 @@ class _FloatingTabBar extends StatelessWidget {
                               : 240,
                         ),
                         curve: Curves.easeOutCubic,
-                        left:
-                            inner.maxWidth /
-                            destinations.length *
-                            selectedIndex,
+                        left: inner.maxWidth / tabs.length * selectedIndex,
                         top: 0,
                         bottom: 0,
-                        width: inner.maxWidth / destinations.length,
+                        width: inner.maxWidth / tabs.length,
                         child: DecoratedBox(
                           decoration: BoxDecoration(
                             color: blendBackgroundColor == null
@@ -127,16 +125,16 @@ class _FloatingTabBar extends StatelessWidget {
                       ),
                       Row(
                         children: [
-                          for (final entry in destinations.indexed)
+                          for (final (index, tab) in tabs.indexed)
                             Expanded(
                               child: _TabButton(
-                                label: entry.$2.label,
-                                icon: entry.$1 == selectedIndex
-                                    ? entry.$2.selectedIcon ?? entry.$2.icon
-                                    : entry.$2.icon,
-                                selected: entry.$1 == selectedIndex,
+                                label: tab.label,
+                                icon: index == selectedIndex
+                                    ? tab.selectedIcon ?? tab.icon
+                                    : tab.icon,
+                                selected: index == selectedIndex,
                                 neutralFeedback: blendBackgroundColor != null,
-                                onTap: () => onSelected(entry.$1),
+                                onTap: () => onSelected(index),
                               ),
                             ),
                         ],

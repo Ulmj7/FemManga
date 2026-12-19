@@ -40,16 +40,17 @@ void main() {
     ], isEmpty);
   });
 
-  test('every feature folder is a module with its own routes', () {
+  // A routes file is only needed once another feature links to it, so a
+  // new bottom-bar icon can be a single `<name>_module.dart`.
+  test('every feature folder is a module', () {
     final features = Directory('lib/features')
         .listSync()
         .whereType<Directory>()
         .map((dir) => dir.uri.pathSegments.lastWhere((s) => s.isNotEmpty));
     expect([
       for (final name in features)
-        for (final file in ['${name}_module.dart', '${name}_routes.dart'])
-          if (!File('lib/features/$name/$file').existsSync())
-            'features/$name/$file is missing',
+        if (!File('lib/features/$name/${name}_module.dart').existsSync())
+          'features/$name/${name}_module.dart is missing',
     ], isEmpty);
   });
 }

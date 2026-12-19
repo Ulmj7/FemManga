@@ -3,7 +3,7 @@
 Reference: https://www.dollsmanga.mn/ranking, inspected at 390 × 844 on
 2026-10-18. This is a user points leaderboard, separate from Home's manga ranks.
 
-`RankModule` replaces the former fourth tab. Its only root route is `/ranking`.
+`rankModule` replaces the former fourth tab. Its only root route is `/ranking`.
 The supplied `ranking.svg` and `ranking (1).svg` are bundled unchanged as the
 outline and filled tab icons. The previous feature, history/download pages,
 reserved manga-list tab, obsolete golden baselines and unused save tab are removed.
