@@ -7,6 +7,7 @@ import re
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+import app  # noqa: F401  Defines every table and checks the configured database.
 from auth import new_user
 from storage import Chapter, DuplicateChapter, Series, User, engine, publish
 

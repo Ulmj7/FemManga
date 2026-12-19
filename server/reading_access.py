@@ -36,8 +36,6 @@ class ReadingPass(Base):
     created_at: Mapped[str]
 
 
-Base.metadata.create_all(engine)
-
 
 def today():
     return datetime.now(TIMEZONE).date()
@@ -120,11 +118,6 @@ def passes_by_user(db, user_ids):
     return rows
 
 
-def folded(column):
-    # SQLite's lower() only folds ASCII, so storage registers Python's casefold for Cyrillic names.
-    return func.casefold(column)
-
-
 @admin_router.get("")
 def list_users(q: str = Query("", max_length=100), offset: int = Query(0, ge=0),
                limit: int = Query(50, ge=1, le=100)):
@@ -132,7 +125,7 @@ def list_users(q: str = Query("", max_length=100), offset: int = Query(0, ge=0),
     term = q.strip().casefold()
     if term:
         pattern = "%" + term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-        query = query.where(or_(folded(User.name).like(pattern, escape="\\"),
+        query = query.where(or_(User.name_key.like(pattern, escape="\\"),
                                 User.email.like(pattern, escape="\\")))
     with Session(engine) as db:
         total = db.scalar(select(func.count()).select_from(query.subquery()))

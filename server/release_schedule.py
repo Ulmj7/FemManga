@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from auth import admin_user
-from storage import ScheduledRelease, Series, engine
+from storage import ScheduledRelease, Series, begin_write, engine
 
 router = APIRouter(prefix="/api/admin/schedule", dependencies=[Depends(admin_user)])
 
@@ -35,7 +35,7 @@ def list_releases():
 
 def save_release(body: ReleaseInput, release_id: UUID | None):
     with Session(engine) as db:
-        db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        begin_write(db)
         series = db.get(Series, str(body.seriesId))
         if series is None:
             raise HTTPException(404, "Manhwa not found.")
@@ -67,7 +67,7 @@ def update_release(release_id: UUID, body: ReleaseInput):
 @router.delete("/{release_id}", status_code=204)
 def delete_release(release_id: UUID):
     with Session(engine) as db:
-        db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        begin_write(db)
         row = db.get(ScheduledRelease, str(release_id))
         if row is None:
             raise HTTPException(404, "Schedule entry not found.")

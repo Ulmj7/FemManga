@@ -19,7 +19,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
 from auth import admin_user, current_user, optional_user, sees_adult
-from storage import Base, MEDIA, Series, User, engine, iso_now
+from storage import Base, MEDIA, Series, User, begin_write, engine, iso_now
 
 router = APIRouter(prefix="/api")
 MAX_VIDEO_SIZE = 100 * 1024 * 1024
@@ -82,8 +82,6 @@ class EffectPrice(Base):
     id: Mapped[str] = mapped_column(primary_key=True)
     price: Mapped[int]
 
-
-Base.metadata.create_all(engine)
 
 
 def session():
@@ -162,7 +160,7 @@ def store_reel(series_id, description, source):
         with path.open("wb") as output:
             shutil.copyfileobj(source, output)
         duration, width, height = probe_video(path)
-        db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        begin_write(db)
         if db.get(Series, series_id) is None:
             raise HTTPException(404, "Series not found.")
         reel_id = str(uuid4())
@@ -212,7 +210,7 @@ def reel_media(reel_id: UUID, db: Session = Depends(session)):
 
 
 def set_like(db, reel_id, user, liked):
-    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+    begin_write(db)
     reel = known_reel(db, reel_id, user=user)
     existing = db.get(ReelLike, (reel.id, user.id))
     if liked and existing is None:
@@ -241,7 +239,7 @@ class WatchTime(BaseModel):
 
 @router.post("/short-videos/{reel_id}/views")
 def record_view(reel_id: UUID, body: WatchTime, user: User = Depends(current_user), db: Session = Depends(session)):
-    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+    begin_write(db)
     reel = known_reel(db, reel_id, user=user)
     day = datetime.now(UTC).date().isoformat()
     counted = (body.watchedMs >= min(3000, math.ceil(reel.duration * 1000))
@@ -349,7 +347,7 @@ class Price(BaseModel):
 
 def save_price(cosmetic_id, amount):
     with Session(engine) as db:
-        db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        begin_write(db)
         price = db.get(EffectPrice, cosmetic_id)
         if price is None:
             db.add(EffectPrice(id=cosmetic_id, price=amount))

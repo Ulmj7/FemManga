@@ -1,6 +1,6 @@
 # Deploy Novelle with Docker Compose on the Raspberry Pi
 
-The public source stays at `Ulmj7/FemManga`. The runner registers with the separate private `Ulmj7/NovelleDeploy` repository. Publish reviewed commits to both repositories from your laptop. A push to private `main` runs the API tests and deploys the Docker image on the Pi using zero GitHub-hosted minutes.
+The public source stays at `Ulmj7/FemManga`. The runner registers with the separate private `Ulmj7/NovelleDeploy` repository. Publish reviewed commits to both repositories from your laptop. A push to private `main` runs the API tests on the Pi using zero GitHub-hosted minutes. The [release gate](postgres.md#prepare-the-pi) controls automatic deployment.
 
 ## Publish to both repositories
 
@@ -65,7 +65,7 @@ Run `bash deploy/pi/check-boot` as the runner account to check all four. Each de
 
 ## Bring the existing library over
 
-The Docker volume `novelle-library` holds the current FastAPI server's SQLite database and media. Both survive application rebuilds. PostgreSQL support and a data migration are separate from this first deployment. Back up the volume before database schema changes. Image rollback uses the same database and media.
+The Docker volume `novelle-library` holds the current SQLite database and media. For the PostgreSQL switch, follow the [operator guide](postgres.md). After the switch, `novelle-library` still supplies the media and `novelle-postgres-data` holds the database.
 
 For an existing library, take a consistent snapshot of `server/data/` with the existing FastAPI server stopped. Transfer the snapshot to the Pi, then run the following as `novelle-runner` before first deployment. `novelle-api:local` can be built with `docker compose build api` from a checkout of this repository. Use an empty volume when restoring a snapshot.
 

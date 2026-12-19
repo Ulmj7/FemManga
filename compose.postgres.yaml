@@ -1,0 +1,139 @@
+# PostgreSQL for the live API. Use it only with compose.yaml, and only once the release gate says
+# the backend is postgresql (see deploy/pi/postgres.md):
+#
+#   docker compose -f compose.yaml -f compose.postgres.yaml ...
+#
+# The database has no published port. Reach it through the dbadmin service (profile "ops") or the
+# loopback-only pgAdmin (profile "pgadmin") over an SSH tunnel. Media stays in novelle-library.
+#
+# Password files live outside every checkout. Rootless Docker maps container users to other host
+# IDs, so keep the directory mode 0700 and each file mode 0644.
+
+services:
+  db:
+    image: postgres:17.12-bookworm@sha256:73ff6ad13849baed31c40cddafedc540c259970a7217455e7ef0564b5e833708
+    restart: unless-stopped
+    stop_grace_period: 60s
+    environment:
+      POSTGRES_DB: novelle
+      POSTGRES_USER: novelle_bootstrap
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_bootstrap_password
+      # The built-in C.UTF-8 collation sorts titles by code point, exactly like SQLite did.
+      POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=C.UTF-8 --locale-provider=builtin --builtin-locale=C.UTF-8
+    secrets:
+      - pg_bootstrap_password
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    networks:
+      - db
+    healthcheck:
+      # TCP, so the socket-only server that runs during first-time setup does not count as ready.
+      test: ['CMD', 'pg_isready', '--host=127.0.0.1', '--username=novelle_bootstrap', '--dbname=novelle']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+  api:
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NOVELLE_DB_BACKEND: postgresql
+      NOVELLE_DB_HOST: db
+      NOVELLE_DB_PORT: '5432'
+      NOVELLE_DB_NAME: novelle
+      NOVELLE_DB_USER: novelle_app
+      NOVELLE_DB_PASSWORD_FILE: /run/secrets/pg_app_password
+    secrets:
+      - pg_app_password
+    networks:
+      - default
+      - db
+
+  # One-off operator commands, for example:
+  #   docker compose -f compose.yaml -f compose.postgres.yaml run --rm dbadmin check
+  dbadmin:
+    image: ${NOVELLE_IMAGE:-novelle-api:local}
+    profiles: [ops]
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777
+    entrypoint: ['python', 'dbadmin.py']
+    command: ['check']
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NOVELLE_DB_HOST: db
+      NOVELLE_DB_PORT: '5432'
+      NOVELLE_DB_NAME: novelle
+      NOVELLE_DB_BOOTSTRAP_PASSWORD_FILE: /run/secrets/pg_bootstrap_password
+      NOVELLE_DB_MIGRATOR_PASSWORD_FILE: /run/secrets/pg_migrator_password
+      NOVELLE_DB_PASSWORD_FILE: /run/secrets/pg_app_password
+      NOVELLE_DB_VIEWER_PASSWORD_FILE: /run/secrets/pg_viewer_password
+    secrets:
+      - pg_bootstrap_password
+      - pg_migrator_password
+      - pg_app_password
+      - pg_viewer_password
+    volumes:
+      # The importer checks media where the API serves it, and never writes there.
+      - library:/var/lib/novelle:ro
+    networks:
+      - db
+
+  # Read-only browsing as novelle_viewer. Open it through: ssh -N -L 5050:127.0.0.1:5050 pi-remote
+  pgadmin:
+    image: dpage/pgadmin4:9.20.0@sha256:be5b963a2c81bef2aef121e88d0258842b9594f096d83eb95ab6b11f071e1077
+    profiles: [pgadmin]
+    restart: unless-stopped
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${NOVELLE_PGADMIN_EMAIL:-novelle-admin@example.com}
+      PGADMIN_DEFAULT_PASSWORD_FILE: /run/secrets/pgadmin_password
+      PGADMIN_LISTEN_PORT: '5050'
+      PGADMIN_DISABLE_POSTFIX: 'true'
+      PGADMIN_SERVER_JSON_FILE: /pgadmin4/novelle-servers.json
+      PGADMIN_CONFIG_UPGRADE_CHECK_ENABLED: 'False'
+      PGADMIN_CONFIG_ENHANCED_COOKIE_PROTECTION: 'True'
+    secrets:
+      - pgadmin_password
+    configs:
+      - source: pgadmin_servers
+        target: /pgadmin4/novelle-servers.json
+    volumes:
+      - pgadmin:/var/lib/pgadmin
+    ports:
+      - '127.0.0.1:5050:5050'
+    networks:
+      - default
+      - db
+
+networks:
+  db:
+    internal: true
+
+volumes:
+  postgres:
+    name: novelle-postgres-data
+  pgadmin:
+    name: novelle-pgadmin
+
+configs:
+  pgadmin_servers:
+    content: |
+      {"Servers": {"1": {"Name": "Novelle (read-only)", "Group": "Servers", "Host": "db", "Port": 5432,
+        "MaintenanceDB": "novelle", "Username": "novelle_viewer", "SSLMode": "prefer"}}}
+
+secrets:
+  pg_bootstrap_password:
+    file: ${NOVELLE_SECRETS_DIR:-/home/novelle-runner/.config/novelle}/pg_bootstrap_password
+  pg_migrator_password:
+    file: ${NOVELLE_SECRETS_DIR:-/home/novelle-runner/.config/novelle}/pg_migrator_password
+  pg_app_password:
+    file: ${NOVELLE_SECRETS_DIR:-/home/novelle-runner/.config/novelle}/pg_app_password
+  pg_viewer_password:
+    file: ${NOVELLE_SECRETS_DIR:-/home/novelle-runner/.config/novelle}/pg_viewer_password
+  pgadmin_password:
+    file: ${NOVELLE_SECRETS_DIR:-/home/novelle-runner/.config/novelle}/pgadmin_password

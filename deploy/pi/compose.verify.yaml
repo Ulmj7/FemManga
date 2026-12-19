@@ -1,0 +1,13 @@
+# Starts the API on loopback port 8766 instead of 8765. Cloudflare and Tailscale keep pointing at
+# 8765, so readers stay locked out while the operator checks the new API locally.
+# The verification API also opens read-only database transactions and mounts media read-only.
+#
+#   docker compose -f compose.yaml -f compose.postgres.yaml -f deploy/pi/compose.verify.yaml up -d --no-deps api
+services:
+  api:
+    environment:
+      NOVELLE_DB_READ_ONLY: '1'
+    volumes:
+      - library:/var/lib/novelle:ro
+    ports: !override
+      - '127.0.0.1:8766:8765'

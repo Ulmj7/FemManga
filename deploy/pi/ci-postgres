@@ -1,0 +1,173 @@
+#!/usr/bin/env bash
+# PostgreSQL checks for the deploy workflow. Everything here is disposable and named after the run:
+# synthetic passwords, a private network with no internet access, and no published ports.
+#
+#   bash deploy/pi/ci-postgres suites IMAGE   # every server test suite against a throwaway database
+#   bash deploy/pi/ci-postgres smoke          # $NOVELLE_IMAGE with compose.postgres.yaml, isolated
+#
+# Run from the repository root as the account that owns the Docker engine.
+set -euo pipefail
+
+run="novelle-ci-${GITHUB_RUN_ID:-local$$}-${GITHUB_RUN_ATTEMPT:-1}"
+temp=${RUNNER_TEMP:-${TMPDIR:-/tmp}}
+secrets="$temp/$run-secrets"
+postgres_image=$(sed -n 's/^ *image: *\(postgres:[^ ]*\) *$/\1/p' compose.postgres.yaml)
+[[ $postgres_image == postgres:*@sha256:* ]] || { echo "Could not read the pinned PostgreSQL image." >&2; exit 1; }
+
+make_secrets() {
+    install -d -m 700 "$secrets"
+    local name
+    for name in "$@"; do
+        # 48 hex characters. Container users differ from the runner, so the files are 0644 inside 0700.
+        (umask 022 && od -An -tx1 -N24 /dev/urandom | tr -d ' \n' > "$secrets/$name")
+    done
+}
+
+suites() {
+    local image=${1:?usage: ci-postgres suites IMAGE}
+    # Script-level names: the exit trap runs after this function returns.
+    network="$run-net" database="$run-db"
+    make_secrets bootstrap migrator app viewer
+    trap 'docker rm --force "$database" >/dev/null 2>&1 || true
+          docker network rm "$network" >/dev/null 2>&1 || true
+          rm -rf "$secrets"' EXIT
+    docker network create --internal "$network" >/dev/null
+    docker run --detach --name "$database" --network "$network" --network-alias db \
+        --tmpfs /var/lib/postgresql/data:rw,size=1g \
+        --env POSTGRES_DB=novelle_test --env POSTGRES_USER=novelle_bootstrap \
+        --env POSTGRES_PASSWORD_FILE=/run/secrets/bootstrap \
+        --env 'POSTGRES_INITDB_ARGS=--encoding=UTF8 --locale=C.UTF-8 --locale-provider=builtin --builtin-locale=C.UTF-8' \
+        --volume "$secrets/bootstrap:/run/secrets/bootstrap:ro" \
+        "$postgres_image" >/dev/null
+    docker run --rm --network "$network" \
+        --env NOVELLE_DB_HOST=db --env NOVELLE_DB_PORT=5432 --env NOVELLE_DB_NAME=novelle_test \
+        --env NOVELLE_DB_BOOTSTRAP_PASSWORD_FILE=/run/secrets/bootstrap \
+        --env NOVELLE_DB_MIGRATOR_PASSWORD_FILE=/run/secrets/migrator \
+        --env NOVELLE_DB_PASSWORD_FILE=/run/secrets/app \
+        --env NOVELLE_DB_VIEWER_PASSWORD_FILE=/run/secrets/viewer \
+        --volume "$secrets/bootstrap:/run/secrets/bootstrap:ro" \
+        --volume "$secrets/migrator:/run/secrets/migrator:ro" \
+        --volume "$secrets/app:/run/secrets/app:ro" \
+        --volume "$secrets/viewer:/run/secrets/viewer:ro" \
+        "$image" python run_postgres_tests.py
+}
+
+# Refuses a resolved Compose config unless every volume, network and secret belongs to this run.
+read -r -d '' validator <<'PY' || true
+import json, sys
+project, secrets = sys.argv[1], sys.argv[2]
+config = json.load(sys.stdin)
+problems = []
+if config.get("name") != project:
+    problems.append(f"project is {config.get('name')!r}")
+for key, volume in config.get("volumes", {}).items():
+    if volume.get("external") or not str(volume.get("name", "")).startswith(project + "-"):
+        problems.append(f"volume {key} is {volume.get('name')!r}")
+for key, network in config.get("networks", {}).items():
+    if network.get("external") or not network.get("internal") or not network.get("name", "").startswith(project + "_"):
+        problems.append(f"network {key} is not a private network of this run")
+for key, secret in config.get("secrets", {}).items():
+    if not str(secret.get("file", "")).startswith(secrets + "/"):
+        problems.append(f"secret {key} is outside the run's synthetic secrets")
+if config.get("configs"):
+    problems.append("configs present (pgAdmin must stay out of CI)")
+for name, service in config.get("services", {}).items():
+    if service.get("ports"):
+        problems.append(f"{name} publishes ports")
+    for mount in service.get("volumes", []):
+        if mount.get("type") != "volume" or mount.get("source") not in config.get("volumes", {}):
+            problems.append(f"{name} mounts {mount.get('type')} {mount.get('source')!r}")
+if sorted(config.get("services", {})) != ["api", "db", "dbadmin"]:
+    problems.append(f"services are {sorted(config.get('services', {}))}")
+if problems:
+    sys.exit("Refusing the test project: " + "; ".join(problems))
+print("Test project uses only its own volumes, networks and synthetic secrets.")
+PY
+
+# Runs inside the API container: stage "fresh" checks the empty catalog and creates one account,
+# stage "kept" checks that the account survived restarts.
+read -r -d '' api_checks <<'PY' || true
+import json, sys, time
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+import database
+
+def call(method, path, body=None):
+    data = None if body is None else json.dumps(body).encode()
+    request = Request("http://127.0.0.1:8765/api/" + path, data=data, method=method,
+                      headers={"Content-Type": "application/json"})
+    try:
+        with urlopen(request, timeout=5) as response:
+            return response.status, json.load(response)
+    except HTTPError as error:
+        return error.code, None
+
+for _ in range(60):
+    try:
+        if call("GET", "health") == (200, {"status": "ok"}):
+            break
+    except URLError:
+        pass
+    time.sleep(1)
+else:
+    sys.exit("The API did not report a healthy database within a minute")
+if database.BACKEND != "postgresql":
+    sys.exit("The API is not using PostgreSQL")
+account = {"email": "ci-reader@example.test", "password": "Ci-reader-password-123!"}
+if sys.argv[1] == "fresh":
+    if call("GET", "series") != (200, []):
+        sys.exit("Expected a fresh, empty catalog")
+    status, schedule = call("GET", "schedule")
+    if status != 200 or len(schedule["days"]) != 7:
+        sys.exit("Expected a seven-day release schedule")
+    if call("POST", "auth/mobile/signup", {**account, "name": "CI Уншигч"})[0] != 201:
+        sys.exit("Could not create the test account")
+elif call("POST", "auth/mobile/signin", account)[0] != 200:
+    sys.exit("The test account did not survive the restart")
+print(f"API checks passed ({sys.argv[1]})")
+PY
+
+smoke() {
+    local image=${NOVELLE_IMAGE:?NOVELLE_IMAGE must name the image to test}
+    config="$temp/$run.json"
+    make_secrets pg_bootstrap_password pg_migrator_password pg_app_password pg_viewer_password
+    export NOVELLE_REHEARSAL_PROJECT="$run" NOVELLE_SECRETS_DIR="$secrets"
+    compose=(docker compose -p "$run" -f compose.yaml -f compose.postgres.yaml
+        -f deploy/pi/compose.rehearsal.yaml --profile ops)
+    "${compose[@]}" config --format json > "$config"
+    if ! docker run --rm -i --network none "$image" python -c "$validator" "$run" "$secrets" < "$config"; then
+        rm -rf "$secrets" "$config"
+        exit 1
+    fi
+    # Only a project that passed the check above is ever removed with its volumes.
+    trap '"${compose[@]}" down --volumes --remove-orphans --timeout 30 >/dev/null 2>&1 || true
+          rm -rf "$secrets" "$config"' EXIT
+
+    "${compose[@]}" up -d --wait --wait-timeout 120 db
+    "${compose[@]}" run --rm dbadmin provision >/dev/null
+    "${compose[@]}" run --rm dbadmin migrate
+    "${compose[@]}" run --rm dbadmin check --as app >/dev/null
+    if ! "${compose[@]}" up -d --no-build --wait --wait-timeout 90 api; then
+        "${compose[@]}" logs --tail 100 api db
+        exit 1
+    fi
+    "${compose[@]}" exec -T api python -c "$api_checks" fresh
+
+    echo "Restarting PostgreSQL under the running API"
+    "${compose[@]}" restart db
+    "${compose[@]}" exec -T api python -c "$api_checks" kept
+
+    echo "Recreating the API container"
+    "${compose[@]}" up -d --no-build --no-deps --force-recreate --wait --wait-timeout 90 api
+    "${compose[@]}" exec -T api python -c "$api_checks" kept
+    "${compose[@]}" run --rm dbadmin check --as migrator | grep -q '"users": 1' ||
+        { echo "Expected exactly one stored account" >&2; exit 1; }
+    echo "PostgreSQL smoke test passed."
+}
+
+case ${1:-} in
+    suites) suites "${2:-}" ;;
+    smoke) smoke ;;
+    *) echo "usage: ci-postgres suites IMAGE | smoke" >&2; exit 2 ;;
+esac

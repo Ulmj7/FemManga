@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# Replace the live API with the tested image and check it. The deploy workflow runs this from its
+# checkout with NOVELLE_IMAGE set to the tested, commit-tagged image.
+#
+#   bash deploy/pi/deploy-api TESTED_IMAGE_ID
+#
+# It holds the release lock for the whole deployment and follows the backend the release gate
+# records. It never migrates, imports or switches databases; those are operator steps.
+set -euo pipefail
+
+tested_image_id=${1:?usage: deploy-api TESTED_IMAGE_ID}
+: "${NOVELLE_IMAGE:?NOVELLE_IMAGE must name the tested image}"
+state=${NOVELLE_OPS_DIR:-$HOME/novelle-ops}/state
+
+die() { printf 'deploy-api: %s\n' "$*" >&2; exit 1; }
+
+[[ -d $state ]] || die "the release gate is not installed (deploy/pi/postgres.md, one-time setup)."
+exec 9>>"$state/lock"
+flock --nonblock 9 || die "a maintenance step holds the release lock; nothing was deployed."
+[[ ! -e $state/maintenance ]] || die "maintenance is on; nothing was deployed."
+if [[ ${GITHUB_EVENT_NAME:-} == push && $(cat "$state/auto-deploy" 2>/dev/null || true) != on ]]; then
+    die "auto-deploy was turned off; nothing was deployed."
+fi
+compose=(docker compose -p novelle -f compose.yaml)
+backend=$(tr -d '[:space:]' < "$state/backend" 2>/dev/null || true)
+case $backend in
+    sqlite)
+        up=(--no-build --pull never --wait --wait-timeout 90)
+        ;;
+    postgresql)
+        compose+=(-f compose.postgres.yaml)
+        # The database container is the operator's: a deploy only replaces the API.
+        up=(--no-build --pull never --wait --wait-timeout 90 --no-deps)
+        ;;
+    *) die "$state/backend must contain sqlite or postgresql." ;;
+esac
+
+[[ $(docker image inspect --format '{{.Id}}' "$NOVELLE_IMAGE") == "$tested_image_id" ]] ||
+    die "the local image does not match the tested image."
+
+# True when IMAGE expects exactly the schema revision the database has. Prints only revisions.
+schema_fits() {
+    local report
+    if report=$(NOVELLE_IMAGE=$1 "${compose[@]}" run -T --rm --no-deps dbadmin check --as app 2>&1); then
+        return 0
+    fi
+    grep -E '"(revision|expectedRevision)"|dbadmin:|Error' <<<"$report" >&2 || true
+    return 1
+}
+
+if [[ $backend == postgresql ]]; then
+    [[ -n $("${compose[@]}" ps --status running --quiet db) ]] ||
+        die "PostgreSQL is not running. Start it by hand (deploy/pi/postgres.md); nothing was deployed."
+    schema_fits "$NOVELLE_IMAGE" ||
+        die "the database schema does not match this release. Migrate by hand first; nothing was deployed."
+fi
+
+previous_container=$("${compose[@]}" ps --quiet api)
+previous_image=''
+if [[ -n $previous_container ]]; then
+    previous_image=$(docker inspect --format '{{.Image}}' "$previous_container")
+    # A running container can outlive its image record. Save the container itself then.
+    if ! docker image tag "$previous_image" novelle-api:rollback 2>/dev/null; then
+        docker container commit --pause=false "$previous_container" novelle-api:rollback >/dev/null
+    fi
+fi
+
+live_checks() {
+    curl --fail --silent --show-error --max-time 10 http://127.0.0.1:8765/api/series --output /dev/null || return 1
+    [[ $backend == sqlite ]] && return 0
+    # A healthy reply alone does not prove which database answered.
+    [[ $("${compose[@]}" exec -T api python -c 'import database; print(database.BACKEND)') == postgresql ]] || return 1
+    schema_fits "$NOVELLE_IMAGE"
+}
+
+if "${compose[@]}" up --detach "${up[@]}" api && live_checks; then
+    "${compose[@]}" ps api
+    exit 0
+fi
+
+"${compose[@]}" logs --tail 100 api || true
+[[ -n $previous_image ]] || exit 1
+if [[ $backend == postgresql ]] && ! schema_fits novelle-api:rollback; then
+    die "the previous image does not fit this database schema, so it was not restarted. See the rollback section of deploy/pi/postgres.md."
+fi
+NOVELLE_IMAGE=novelle-api:rollback "${compose[@]}" up --detach "${up[@]}" api
+exit 1

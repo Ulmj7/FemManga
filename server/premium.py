@@ -43,8 +43,6 @@ class PremiumOrder(Base):
     pass_id: Mapped[str | None] = mapped_column(ForeignKey("reading_passes.id", ondelete="SET NULL"))
 
 
-Base.metadata.create_all(engine)
-
 
 def plan_json(plan_id):
     name, months, price = PLANS[plan_id]

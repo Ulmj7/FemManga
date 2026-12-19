@@ -51,7 +51,8 @@ def digest(token):
 
 def new_user(email, name, password, role):
     return User(id=str(uuid4()), email=email.strip().casefold(), name=name.strip(),
-                password_hash=hash_password(password), role=role, created_at=iso_now())
+                name_key=name.strip().casefold(), password_hash=hash_password(password), role=role,
+                created_at=iso_now())
 
 
 def sees_adult(user):

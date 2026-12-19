@@ -9,7 +9,7 @@ from sqlalchemy import JSON, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from auth import admin_user
-from storage import Base, Series, engine
+from storage import Base, Series, begin_write, engine
 
 # MANHWA_RANK is the Rank tab's top three, not a Home row.
 LIMITS = {"HERO": 8, "NEW_RELEASE": 10, "LATEST_CHAPTER": 10,
@@ -19,7 +19,7 @@ router = APIRouter(prefix="/api/admin/home", dependencies=[Depends(admin_user)])
 
 class HomeLayout(Base):
     __tablename__ = "home_layout"
-    id: Mapped[int] = mapped_column(primary_key=True)
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)  # Always row 1.
     settings: Mapped[dict] = mapped_column(JSON)
 
 
@@ -57,7 +57,7 @@ def get_layout():
 @router.put("")
 def save_layout(settings: Layout):
     with Session(engine) as db:
-        db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        begin_write(db)
         available = set(db.scalars(select(Series.id)))
         for key, section in settings.sections.items():
             if key not in LIMITS:
@@ -141,6 +141,3 @@ def remove_series_from_layout(db, series_id):
     if settings.announcement and str(settings.announcement.seriesId) == series_id:
         settings.announcement = None
     row.settings = settings.model_dump(mode="json")
-
-
-HomeLayout.__table__.create(engine, checkfirst=True)

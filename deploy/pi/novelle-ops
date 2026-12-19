@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+# Novelle's release gate on the Pi. It records, outside every checkout:
+#   - which database the live API uses (sqlite or postgresql),
+#   - whether a push to private main may deploy (auto-deploy on/off),
+#   - the maintenance switch that stops every deployment.
+# Deployments and these commands share one lock, so maintenance never starts halfway through a deploy.
+#
+#   bash deploy/pi/novelle-ops init                  # once, before this release reaches main
+#   bash deploy/pi/novelle-ops status
+#   bash deploy/pi/novelle-ops maintenance on "PostgreSQL cutover"
+#   bash deploy/pi/novelle-ops maintenance off
+#   bash deploy/pi/novelle-ops backend sqlite|postgresql   # only during maintenance
+#   bash deploy/pi/novelle-ops auto-deploy on|off
+#
+# Run as the account that owns the rootless Docker engine (novelle-runner).
+set -euo pipefail
+
+ops_dir=${NOVELLE_OPS_DIR:-$HOME/novelle-ops}
+state=$ops_dir/state
+
+die() { printf 'novelle-ops: %s\n' "$*" >&2; exit 1; }
+value() { [[ -f $state/$1 ]] && tr -d '[:space:]' < "$state/$1" || true; }
+record() { printf '%s %s: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(id -un)" "$*" >> "$state/log"; }
+
+write() {
+    local temp
+    temp=$(mktemp "$state/.$1.XXXXXX")
+    printf '%s\n' "$2" > "$temp"
+    mv -f "$temp" "$state/$1"
+}
+
+installed() {
+    [[ -d $state ]] || die "the release gate is not installed. Run: bash deploy/pi/novelle-ops init"
+    backend=$(value backend)
+    [[ $backend == sqlite || $backend == postgresql ]] || die "$state/backend must contain sqlite or postgresql."
+}
+
+lock() {
+    exec 9>>"$state/lock"
+    flock --wait 600 9 || die "a deployment still holds the release lock after 10 minutes."
+}
+
+live_backend() {
+    local container
+    container=$(docker ps --quiet --filter label=com.docker.compose.project=novelle \
+        --filter label=com.docker.compose.service=api)
+    [[ -n $container ]] || { echo none; return; }
+    if docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$container" |
+        grep -qx 'NOVELLE_DB_BACKEND=postgresql'; then
+        echo postgresql
+    else
+        echo sqlite
+    fi
+}
+
+status() {
+    installed
+    printf 'backend      %s\n' "$backend"
+    printf 'auto-deploy  %s\n' "$(value auto-deploy)"
+    if [[ -f $state/maintenance ]]; then
+        printf 'maintenance  on (%s)\n' "$(head -n 1 "$state/maintenance")"
+    else
+        printf 'maintenance  off\n'
+    fi
+    printf 'live API     %s\n' "$(live_backend)"
+}
+
+case ${1:-} in
+    init)
+        [[ ! -e $state ]] || die "already installed at $state."
+        live=$(live_backend)
+        [[ $live != postgresql ]] || die "the running API uses PostgreSQL; record that by hand instead."
+        install -d -m 700 "$ops_dir" "$state"
+        write backend sqlite
+        write auto-deploy off
+        record "installed the release gate (backend sqlite, auto-deploy off; live API: $live)"
+        status
+        ;;
+    status)
+        status
+        ;;
+    maintenance)
+        installed
+        lock
+        case ${2:-} in
+            on)
+                [[ ! -e $state/maintenance ]] || die "maintenance is already on."
+                reason=${3:?give a reason, for example: maintenance on "PostgreSQL cutover"}
+                write maintenance "$reason since $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+                record "maintenance on: $reason"
+                echo "Maintenance is on. Deployments are refused until: novelle-ops maintenance off"
+                ;;
+            off)
+                [[ -e $state/maintenance ]] || die "maintenance is already off."
+                rm -f "$state/maintenance"
+                record "maintenance off"
+                echo "Maintenance is off."
+                ;;
+            *) die "usage: novelle-ops maintenance on REASON | off" ;;
+        esac
+        ;;
+    backend)
+        installed
+        lock
+        [[ ${2:-} == sqlite || ${2:-} == postgresql ]] || die "usage: novelle-ops backend sqlite|postgresql"
+        [[ -e $state/maintenance ]] || die "switch the backend only during maintenance."
+        write backend "$2"
+        record "backend $2 (was $backend; live API: $(live_backend))"
+        echo "Deployments now use the $2 configuration."
+        ;;
+    auto-deploy)
+        installed
+        lock
+        [[ ${2:-} == on || ${2:-} == off ]] || die "usage: novelle-ops auto-deploy on|off"
+        write auto-deploy "$2"
+        record "auto-deploy $2"
+        echo "Auto-deploy is $2."
+        ;;
+    gate)
+        # Read-only decision for the workflow; deploy-api checks again while holding the lock.
+        installed
+        [[ ! -e $state/maintenance ]] || die "maintenance is on ($(head -n 1 "$state/maintenance")); nothing was deployed."
+        deploy=true
+        if [[ ${2:-} == push && $(value auto-deploy) != on ]]; then
+            deploy=false
+        fi
+        printf 'deploy=%s\nbackend=%s\n' "$deploy" "$backend"
+        ;;
+    *)
+        sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
+        exit 2
+        ;;
+esac

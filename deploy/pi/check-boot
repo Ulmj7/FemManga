@@ -41,6 +41,21 @@ else
     fi
 fi
 
+# After the PostgreSQL switch the API cannot start without its database container.
+backend_file=${NOVELLE_OPS_DIR:-$HOME/novelle-ops}/state/backend
+if [[ $(tr -d '[:space:]' < "$backend_file" 2>/dev/null) == postgresql ]]; then
+    database=$(docker ps --all --quiet --filter label=com.docker.compose.project=novelle \
+        --filter label=com.docker.compose.service=db 2>/dev/null | head -n 1)
+    policy=''
+    [[ -n $database ]] && policy=$(docker inspect --format '{{.HostConfig.RestartPolicy.Name}}' "$database")
+    if [[ $policy == unless-stopped || $policy == always ]]; then
+        pass "The PostgreSQL container restarts with Docker (restart: $policy)"
+    else
+        fail "PostgreSQL would stay down after a reboot (restart: ${policy:-no container})" \
+            "docker compose -f compose.yaml -f compose.postgres.yaml up -d db"
+    fi
+fi
+
 runners=$(systemctl list-unit-files 'actions.runner.*' --no-legend 2>/dev/null | awk '{print $1}')
 if [[ -z $runners ]]; then
     fail "The GitHub runner is not installed as a service" \

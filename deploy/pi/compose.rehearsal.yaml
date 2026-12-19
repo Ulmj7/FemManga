@@ -1,0 +1,28 @@
+# Use with compose.yaml and compose.postgres.yaml, with -p set to the same
+# unique project as NOVELLE_REHEARSAL_PROJECT. The CI guard verifies this config.
+services:
+  api:
+    ports: !reset []
+    restart: "no"
+  db:
+    restart: "no"
+
+networks:
+  default:
+    internal: true
+
+volumes:
+  library:
+    name: ${NOVELLE_REHEARSAL_PROJECT:?set a unique rehearsal project}-library
+  postgres:
+    name: ${NOVELLE_REHEARSAL_PROJECT:?set a unique rehearsal project}-postgres
+
+secrets:
+  pg_bootstrap_password:
+    file: ${NOVELLE_SECRETS_DIR:?set a disposable secrets directory}/pg_bootstrap_password
+  pg_migrator_password:
+    file: ${NOVELLE_SECRETS_DIR:?set a disposable secrets directory}/pg_migrator_password
+  pg_app_password:
+    file: ${NOVELLE_SECRETS_DIR:?set a disposable secrets directory}/pg_app_password
+  pg_viewer_password:
+    file: ${NOVELLE_SECRETS_DIR:?set a disposable secrets directory}/pg_viewer_password

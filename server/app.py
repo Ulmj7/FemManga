@@ -1,3 +1,4 @@
+import logging
 import math
 import re
 from datetime import datetime, timedelta
@@ -19,9 +20,10 @@ from home_layout import curate, remove_series_from_layout, router as home_router
 from premium import admin_router as orders_router, router as premium_router
 from reading_access import ReaderAccess, admin_router as users_router, reader_router as reading_router
 from release_schedule import router as schedule_router
+from database import check_database, prepare_database
 from storage import (
-    MEDIA, MAX_BYTES, MAX_PAGES, Chapter, DuplicateChapter, DuplicateSeries, ScheduledRelease,
-    MissingSeries, Series, User, engine, publish, remove_media, series_by_title, update_series,
+    Base, MEDIA, MAX_BYTES, MAX_PAGES, Chapter, DuplicateChapter, DuplicateSeries, ScheduledRelease,
+    MissingSeries, Series, User, begin_write, engine, publish, remove_media, series_by_title, update_series,
 )
 
 app = FastAPI(title="Novelle LAN")
@@ -33,6 +35,11 @@ app.include_router(users_router)
 app.include_router(reading_router)
 app.include_router(premium_router)
 app.include_router(orders_router)
+
+log = logging.getLogger(__name__)
+# Every table is defined once the routers above are imported. SQLite libraries are created
+# or extended in place; PostgreSQL must already be at this release's migration revision.
+prepare_database(Base.metadata)
 
 STATUSES = {
     key: {"id": key, "name": label, "color": color, "sortOrder": index,
@@ -121,6 +128,12 @@ def series_list(request, db, user, *, chapters=None, adult_only=False):
 
 @app.get("/api/health")
 def health():
+    try:
+        check_database()
+    except Exception as error:
+        # Name the failure type only; connection errors can mention hosts or settings.
+        log.warning("Health check failed: %s", type(error).__name__)
+        return JSONResponse({"status": "unavailable"}, status_code=503)
     return {"status": "ok"}
 
 
@@ -328,7 +341,7 @@ def create_series(body: NewSeries, db: Session = Depends(session)):
     title = clean_series_title(body.title)
     if len(body.description) > 8000:
         raise HTTPException(400, "Enter an introduction of up to 8,000 characters.")
-    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+    begin_write(db)
     if series_by_title(db, title) is not None:
         raise HTTPException(409, "A manhwa already uses that title.")
     series_id = str(uuid4())
@@ -383,7 +396,7 @@ async def edit_series(request: Request, series_id: UUID):
 
 @app.delete("/api/admin/chapters/{chapter_id}", status_code=204, dependencies=[Depends(admin_user)])
 def delete_chapter(chapter_id: UUID, db: Session = Depends(session)):
-    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+    begin_write(db)
     chapter = db.get(Chapter, str(chapter_id))
     if chapter is None:
         raise HTTPException(404, "Chapter not found.")
@@ -394,7 +407,7 @@ def delete_chapter(chapter_id: UUID, db: Session = Depends(session)):
 
 @app.delete("/api/admin/series/{series_id}", status_code=204, dependencies=[Depends(admin_user)])
 def delete_series(series_id: UUID, db: Session = Depends(session)):
-    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+    begin_write(db)
     row = db.get(Series, str(series_id))
     if row is None:
         raise HTTPException(404, "Manhwa not found.")

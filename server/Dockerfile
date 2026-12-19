@@ -15,11 +15,13 @@ WORKDIR /app
 COPY requirements.txt .
 RUN python -m pip install --no-cache-dir -r requirements.txt
 COPY *.py ./
+COPY migrations ./migrations
 
 FROM base AS test
 RUN python -m pip install --no-cache-dir 'httpx>=0.27,<1'
 USER novelle
-CMD ["python", "-m", "unittest", "-v", "test_app"]
+# run_postgres_tests.py runs the same suites against a disposable PostgreSQL database.
+CMD ["python", "-m", "unittest", "-v", "test_app", "test_dbconfig"]
 
 FROM base AS runtime
 USER novelle

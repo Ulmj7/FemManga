@@ -8,32 +8,16 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from PIL import Image, ImageOps
-from sqlalchemy import JSON, Float, ForeignKey, String, UniqueConstraint, create_engine, event, select
+from sqlalchemy import JSON, BigInteger, Float, ForeignKey, String, UniqueConstraint, false, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
-DATA = Path(os.environ.get("NOVELLE_DATA_DIR", Path(__file__).parent / "data")).resolve()
+from database import DATA, begin_write, engine
+
 MEDIA = DATA / "media"
 MEDIA.mkdir(parents=True, exist_ok=True)
 MAX_PAGES = 500
 MAX_BYTES = 500 * 1024 * 1024
 FORMATS = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}
-
-
-engine = create_engine("sqlite:///" + str(DATA / "novelle.sqlite3"), connect_args={"timeout": 30})
-
-
-@event.listens_for(engine, "connect")
-def configure_sqlite(connection, record):
-    connection.execute("PRAGMA foreign_keys=ON")
-    # SQLite's lower() ignores Cyrillic, so user search folds names with Python instead.
-    connection.create_function("casefold", 1, lambda value: value and value.casefold(), deterministic=True)
-
-
-def begin_write(db):
-    """Take SQLite's write lock before reading the rows a change depends on."""
-    connection = db.connection()
-    connection.exec_driver_sql("BEGIN IMMEDIATE")
-    return connection
 
 
 def iso_now():
@@ -49,19 +33,22 @@ class User(Base):
     id: Mapped[str] = mapped_column(String, primary_key=True)
     email: Mapped[str] = mapped_column(String, unique=True)
     name: Mapped[str]
+    # Python's casefold of the name, so admin search folds Cyrillic the same way on every database.
+    name_key: Mapped[str] = mapped_column(default="", server_default="")
     password_hash: Mapped[str]
     role: Mapped[str]
     created_at: Mapped[str]
     # Admin approves each adult reader; everyone else is treated as a child.
-    adult: Mapped[bool] = mapped_column(default=False, server_default="0")
+    adult: Mapped[bool] = mapped_column(default=False, server_default=false())
 
 
 class Login(Base):
     __tablename__ = "logins"
     refresh_hash: Mapped[str] = mapped_column(String, primary_key=True)
     access_hash: Mapped[str] = mapped_column(String, unique=True)
-    access_until: Mapped[int]
-    refresh_until: Mapped[int]
+    # Unix seconds; 64-bit so expiry times stay valid after 2038.
+    access_until: Mapped[int] = mapped_column(BigInteger)
+    refresh_until: Mapped[int] = mapped_column(BigInteger)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
 
 
@@ -74,7 +61,7 @@ class Series(Base):
     cover_version: Mapped[str | None]
     status_key: Mapped[str] = mapped_column(default="ongoing", server_default="ongoing")
     # 18+ manhwa is only ever sent to approved adults and administrators.
-    adult: Mapped[bool] = mapped_column(default=False, server_default="0")
+    adult: Mapped[bool] = mapped_column(default=False, server_default=false())
 
 
 class Chapter(Base):
@@ -152,7 +139,7 @@ def update_series(series_id, description, cover, *, title=None, status=None, adu
             with Image.open(cover) as image:
                 portrait = ImageOps.fit(ImageOps.exif_transpose(image).convert("RGB"), (480, 720))
                 portrait.save(Path(staging) / "cover.webp", quality=90)
-        db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        begin_write(db)
         series = db.get(Series, series_id)
         if series is None:
             return False
@@ -227,7 +214,7 @@ def publish(title, number, chapter_title, sources, *, replace_existing=False, se
         # Serialize writers so concurrent uploads of the same title and number
         # cannot create duplicate chapters or replace already published pages.
         with Session(engine) as db:
-            db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+            begin_write(db)
             series = db.get(Series, series_id) if series_id else series_by_title(db, title)
             published_at = iso_now()
             if series is None:
@@ -254,18 +241,3 @@ def publish(title, number, chapter_title, sources, *, replace_existing=False, se
                 shutil.rmtree(destination)
                 raise
     return chapter_id
-
-
-Base.metadata.create_all(engine)
-
-# Older LAN libraries already have these tables, so add the newer columns in place.
-with engine.begin() as connection:
-    connection.exec_driver_sql("BEGIN IMMEDIATE")
-    for table, column, definition in [
-        ("series", "status_key", "TEXT NOT NULL DEFAULT 'ongoing'"),
-        ("series", "adult", "BOOLEAN NOT NULL DEFAULT 0"),
-        ("users", "adult", "BOOLEAN NOT NULL DEFAULT 0"),
-    ]:
-        columns = {row[1] for row in connection.exec_driver_sql(f"PRAGMA table_info({table})")}
-        if column not in columns:
-            connection.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")

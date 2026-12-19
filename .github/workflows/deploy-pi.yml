@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       deploy:
-        description: Deploy the tested image to the Pi
+        description: Deploy the tested image to the Pi (main only; the Pi's release gate decides)
         type: boolean
         default: false
 
@@ -23,9 +23,13 @@ env:
 jobs:
   test:
     name: Test the API and production image
-    if: ${{ github.repository == 'Ulmj7/NovelleDeploy' && github.event.repository.private && github.ref == 'refs/heads/main' }}
+    # Private repository only. Migration branches may be tested by hand; they never deploy.
+    if: >-
+      ${{ github.repository == 'Ulmj7/NovelleDeploy' && github.event.repository.private &&
+      (github.ref == 'refs/heads/main' ||
+      (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/migration/'))) }}
     runs-on: [self-hosted, linux, ARM64, novelle-pi]
-    timeout-minutes: 30
+    timeout-minutes: 40
     outputs:
       image_id: ${{ steps.smoke.outputs.image_id }}
 
@@ -38,10 +42,12 @@ jobs:
       - name: Run the API tests with disposable data
         run: |
           docker compose config --quiet
+          docker compose -f compose.yaml -f compose.postgres.yaml config --quiet
           test_image="novelle-api-test:$GITHUB_SHA"
           trap 'docker image rm "$test_image" >/dev/null 2>&1 || true' EXIT
           docker build --pull --target test --tag "$test_image" server
           docker run --rm --network none "$test_image"
+          bash deploy/pi/ci-postgres suites "$test_image"
 
       - name: Start the production image with an isolated library
         id: smoke
@@ -84,10 +90,16 @@ jobs:
           container=$("${compose[@]}" ps -q api)
           docker inspect --format 'image_id={{.Image}}' "$container" >> "$GITHUB_OUTPUT"
 
+      - name: Start the production image with PostgreSQL in an isolated project
+        run: bash deploy/pi/ci-postgres smoke
+
   deploy:
     name: Deploy the tested image
     needs: test
-    if: ${{ github.event_name == 'push' || inputs.deploy }}
+    # Pushes deploy only while the Pi's release gate has auto-deploy on; see deploy/pi/postgres.md.
+    if: >-
+      ${{ github.repository == 'Ulmj7/NovelleDeploy' && github.event.repository.private &&
+      github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.deploy) }}
     runs-on: [self-hosted, linux, ARM64, novelle-pi]
     timeout-minutes: 10
     steps:
@@ -95,34 +107,21 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Check the release gate
+        id: gate
+        run: |
+          bash deploy/pi/novelle-ops gate "$GITHUB_EVENT_NAME" > "$RUNNER_TEMP/gate"
+          cat "$RUNNER_TEMP/gate" >> "$GITHUB_OUTPUT"
+          if grep -qx 'deploy=false' "$RUNNER_TEMP/gate"; then
+            echo "::notice title=Tested, not deployed::Auto-deploy is off on the Pi. Run this workflow by hand with Deploy ticked, or turn it on with deploy/pi/novelle-ops."
+          fi
+
       - name: Deploy and check the live API
+        if: ${{ steps.gate.outputs.deploy == 'true' }}
         env:
           TESTED_IMAGE_ID: ${{ needs.test.outputs.image_id }}
-        run: |
-          if [[ "$(docker image inspect --format '{{.Id}}' "$NOVELLE_IMAGE")" != "$TESTED_IMAGE_ID" ]]; then
-            echo "The local image does not match the tested image." >&2
-            exit 1
-          fi
-          previous_container=$(docker compose ps -q api)
-          previous_image=''
-          if [[ -n "$previous_container" ]]; then
-            previous_image=$(docker inspect --format '{{.Image}}' "$previous_container")
-            # A running container can outlive its image record. Save the container itself then.
-            if ! docker image tag "$previous_image" novelle-api:rollback 2>/dev/null; then
-              docker container commit --pause=false "$previous_container" novelle-api:rollback >/dev/null
-            fi
-          fi
-
-          if docker compose up -d --no-build --pull never --wait --wait-timeout 90 api &&
-             curl --fail --silent --show-error --max-time 10 http://127.0.0.1:8765/api/series --output /dev/null; then
-            docker compose ps api
-          else
-            docker compose logs --tail 100 api || true
-            if [[ -n "$previous_image" ]]; then
-              NOVELLE_IMAGE=novelle-api:rollback docker compose up -d --no-build --wait --wait-timeout 90 api
-            fi
-            exit 1
-          fi
+        run: bash deploy/pi/deploy-api "$TESTED_IMAGE_ID"
 
       - name: Check that Novelle starts again after a reboot
+        if: ${{ steps.gate.outputs.deploy == 'true' }}
         run: bash deploy/pi/check-boot
