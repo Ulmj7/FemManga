@@ -214,17 +214,20 @@ class AccountDetailsPanel extends ConsumerWidget {
                             },
                     ),
                   ),
+                  // Every signed-in reader Admin has not approved can ask, even
+                  // when the status could not be read: the server ignores a
+                  // repeat request and answers with the real status.
                   if (!approved &&
-                      (data.adultVerification == AdultVerification.none ||
-                          data.adultVerification == AdultVerification.declined))
+                      data.adultVerification != AdultVerification.pending)
                     Align(
                       alignment: Alignment.centerLeft,
-                      child: OutlinedButton(
+                      child: FilledButton.icon(
                         key: const ValueKey('account-request-adult'),
                         onPressed: account.busy
                             ? null
                             : () => _requestAdultAccess(context, account),
-                        child: Text(
+                        icon: const Icon(Icons.how_to_reg_outlined),
+                        label: Text(
                           data.adultVerification == AdultVerification.declined
                               ? 'Дахин хүсэлт илгээх'
                               : '18+ эрх хүсэх',

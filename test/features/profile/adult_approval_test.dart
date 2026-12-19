@@ -128,8 +128,63 @@ void main() {
         ),
         findsOneWidget,
       );
+      // An unknown status (older server or failed read) still lets the
+      // reader ask; approved readers have nothing to ask for.
+      expect(
+        find.byKey(const ValueKey('account-request-adult')),
+        approved ? findsNothing : findsOneWidget,
+      );
     });
   }
+
+  testWidgets('reader can still ask when the status could not be read', (
+    tester,
+  ) async {
+    var posts = 0;
+    final dio = Dio(BaseOptions(baseUrl: 'http://example.test/api/'))
+      ..httpClientAdapter = AuthAdapter((request) {
+        if (request.method == 'POST') {
+          posts++;
+          return authReply({
+            'status': 'none',
+            'adult': false,
+            'adultVerification': 'pending',
+          });
+        }
+        return authReply({'detail': 'unavailable'}, status: 503);
+      });
+    addTearDown(dio.close);
+    final account = AccountController(
+      LocalAccountRepository(
+        identity: () => const AccountIdentity(id: 'reader', name: 'Saraa'),
+        readingAccess: () => fetchReadingAccess(dio),
+        submitAdultVerification: () => submitAdultVerification(dio),
+      ),
+    )..bind('reader');
+    addTearDown(account.dispose);
+    await tester.runAsync(account.load);
+    expect(account.data?.adultVerification, isNull);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [accountControllerProvider.overrideWithValue(account)],
+        child: const MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(child: AccountDetailsPanel()),
+          ),
+        ),
+      ),
+    );
+    final button = find.byKey(const ValueKey('account-request-adult'));
+    expect(button, findsOneWidget);
+    expect(find.text('18+ эрх хүсэх'), findsOneWidget);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('account-send-adult-request')));
+    await tester.pumpAndSettle();
+    expect(posts, 1);
+    expect(find.text('Хүсэлтийг админ хянаж байна.'), findsOneWidget);
+    expect(button, findsNothing);
+  });
 
   testWidgets('reader submits a request and sees when it is declined', (
     tester,
