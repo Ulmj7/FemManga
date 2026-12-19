@@ -395,6 +395,7 @@ class LanApiTest(unittest.TestCase):
             self.assertEqual(client.get("/api/user/reading-access").status_code, 401)
             self.assertEqual(client.get("/api/user/reading-access", headers=reader).json(), {
                 "status": "none", "from": None, "until": None, "daysLeft": None, "freeChapters": 3,
+                "adult": False,
             })
             self.assertEqual(client.get("/api/user/reading-access", headers=admin).json()["status"], "unlimited")
 
@@ -453,6 +454,162 @@ class LanApiTest(unittest.TestCase):
             self.assertEqual(access(reader), free_only)
             mine = client.get("/api/user/reading-access", headers=reader).json()
             self.assertEqual((mine["status"], mine["from"]), ("scheduled", add_months(this_month, 2).isoformat()))
+
+    def test_adult_manhwa_reaches_only_approved_adults(self):
+        video = Path(sandbox.name) / "adult-fixture.mp4"
+        subprocess.run([
+            "ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i",
+            "color=c=red:s=64x112:d=0.5", "-an", "-c:v", "libx264",
+            "-pix_fmt", "yuv420p", str(video),
+        ], check=True, timeout=15)
+        with TestClient(app) as client:
+            with Session(engine) as db:
+                db.add(new_user("adult-admin@example.test", "Adult Admin", "Adult-admin-123!", "ADMIN"))
+                db.commit()
+            signed_in = client.post("/api/auth/mobile/signin", json={
+                "email": "adult-admin@example.test", "password": "Adult-admin-123!",
+            }).json()
+            admin = {"Authorization": f"Bearer {signed_in['accessToken']}"}
+            self.assertTrue(signed_in["user"]["adult"])
+
+            def reader(email):
+                reply = client.post("/api/auth/mobile/signup", json={
+                    "email": email, "password": "Reader-example-123!", "name": "Reader",
+                }).json()
+                self.assertFalse(reply["user"]["adult"])
+                return reply["user"]["id"], {"Authorization": f"Bearer {reply['accessToken']}"}
+
+            child_id, child = reader("child@example.test")
+            grown_id, grown = reader("grown@example.test")
+
+            def create(title, **extra):
+                reply = client.post("/api/admin/series", json={"title": title, **extra}, headers=admin)
+                self.assertEqual(reply.status_code, 201, reply.text)
+                series_id = reply.json()["id"]
+                chapter = client.post("/api/admin/chapters", headers=admin, data={
+                    "seriesId": series_id, "chapterNumber": "1",
+                }, files=[("pages", ("0.png", image("red")))])
+                self.assertEqual(chapter.status_code, 201, chapter.text)
+                return series_id, chapter.json()["id"]
+
+            adult_id, adult_chapter = create("Night title", adult=True)
+            plain_id, _ = create("Day title")
+            self.assertEqual(client.post("/api/admin/series", json={"title": "Bad", "adult": "maybe"},
+                                         headers=admin).status_code, 422)
+            today = date.fromisoformat(client.get("/api/schedule").json()["from"])
+            release = client.post("/api/admin/schedule", headers=admin, json={
+                "seriesId": adult_id, "date": today.isoformat(), "description": "Night chapter",
+            })
+            self.assertEqual(release.status_code, 201, release.text)
+            reel = client.post("/api/admin/reels", headers=admin, data={"seriesId": adult_id},
+                               files={"video": ("reel.mp4", video.read_bytes())})
+            self.assertEqual(reel.status_code, 201, reel.text)
+            reel_id = reel.json()["id"]
+            layout = client.put("/api/admin/home", headers=admin, json={"sections": {
+                "HERO": {"mode": "manual", "seriesIds": [adult_id, plain_id]},
+            }, "announcement": {"seriesId": adult_id, "text": "Out tonight"}})
+            self.assertEqual(layout.status_code, 200, layout.text)
+
+            def sees(headers=None):
+                """What one viewer can find of the 18+ title, by every route that could show it."""
+                def ids(rows):
+                    return {row["id"] for row in rows}
+                home = client.get("/api/curation/home", headers=headers).json()
+                found = {
+                    "list": adult_id in ids(client.get("/api/series", headers=headers).json()),
+                    "search": adult_id in ids(client.get("/api/series", params={"q": "night"},
+                                                         headers=headers).json()),
+                    "category": ids(client.get("/api/series", params={"genre": "adult"},
+                                               headers=headers).json()) == {adult_id},
+                    "genres": client.get("/api/genres", headers=headers).json() == [
+                        {"id": "adult", "slug": "adult", "name": "18+", "count": 1}],
+                    "home": [row["series"]["id"] for row in home["sections"]["HERO"]] == [adult_id, plain_id],
+                    "announcement": home["display"]["announcement"] is not None,
+                    "latest": adult_id in {row["seriesId"] for row in client.get(
+                        "/api/episodes/latest", headers=headers).json()},
+                    "schedule": [item["series"]["id"] for item in client.get(
+                        "/api/schedule", headers=headers).json()["days"][0]["items"]] == [adult_id],
+                    "reels": reel_id in {row["id"] for row in client.get(
+                        "/api/short-videos/feed", headers=headers).json()["data"]["videos"]},
+                }
+                paths = {
+                    "detail": f"/api/series/{adult_id}",
+                    "chapters": f"/api/episodes/series/{adult_id}",
+                    "chapter": f"/api/episodes/{adult_chapter}",
+                    "reader": f"/api/episodes/series/{adult_id}/reader/1",
+                    "page": "/api/genres/adult/series",
+                    "reel": f"/api/short-videos/{reel_id}",
+                }
+                for name, path in paths.items():
+                    status = client.get(path, headers=headers).status_code
+                    self.assertIn(status, (200, 404), f"{name}: {status}")
+                    found[name] = status == 200
+                return found
+
+            nothing = sees()
+            self.assertEqual(set(nothing.values()), {False}, nothing)
+            self.assertEqual(sees(child), nothing)
+            self.assertEqual(set(sees(admin).values()), {True}, sees(admin))
+            self.assertEqual(client.get(f"/api/series/{plain_id}", headers=child).status_code, 200)
+            kid_home = client.get("/api/curation/home", headers=child).json()["sections"]["HERO"]
+            self.assertEqual([row["series"]["id"] for row in kid_home], [plain_id])
+
+            detail = client.get(f"/api/series/{adult_id}", headers=admin).json()
+            self.assertEqual((detail["isAdult"], detail["genres"]),
+                             (True, [{"id": "adult", "slug": "adult", "name": "18+"}]))
+            page = client.get("/api/genres/adult/series", params={"limit": 1, "sort": "latest"},
+                              headers=admin).json()
+            self.assertEqual((page["genre"]["slug"], [row["id"] for row in page["items"]]), ("adult", [adult_id]))
+            self.assertEqual((page["total"], page["totalPages"], page["hasNextPage"]), (1, 1, False))
+            self.assertEqual(client.get("/api/genres/romance/series", headers=admin).status_code, 404)
+            self.assertEqual(client.get("/api/genres/adult/series", params={"sort": "views"},
+                                        headers=admin).status_code, 422)
+            self.assertEqual(client.get("/api/series", params={"genre": "romance"}, headers=admin).json(), [])
+            # Images and videos are fetched by their unguessable links, which children never receive.
+            pages = client.get(f"/api/episodes/{adult_chapter}", headers=admin).json()["pages"]
+            self.assertEqual(client.get(pages[0]["imageUrl"]).status_code, 200)
+
+            users = "/api/admin/users"
+            approve = f"{users}/{grown_id}/adult"
+            self.assertEqual(client.put(approve, json={"adult": True}, headers=grown).status_code, 403)
+            self.assertEqual(client.put(f"{users}/{uuid4()}/adult", json={"adult": True},
+                                        headers=admin).status_code, 404)
+            self.assertEqual(client.put(approve, json={"adult": "true"}, headers=admin).status_code, 422)
+            admin_id = signed_in["user"]["id"]
+            self.assertEqual(client.put(f"{users}/{admin_id}/adult", json={"adult": False},
+                                        headers=admin).status_code, 400)
+            approved = client.put(approve, json={"adult": True}, headers=admin)
+            self.assertEqual((approved.status_code, approved.json()["adult"]), (200, True))
+            self.assertEqual(client.get(f"{users}/{grown_id}", headers=admin).json()["adult"], True)
+            self.assertEqual(client.get(f"{users}/{child_id}", headers=admin).json()["adult"], False)
+            self.assertEqual(client.get("/api/auth/mobile/me", headers=grown).json()["adult"], True)
+            self.assertEqual(client.get("/api/user/reading-access", headers=grown).json()["adult"], True)
+            self.assertEqual(set(sees(grown).values()), {True})
+            self.assertEqual(sees(child), nothing)
+            liked = client.put(f"/api/short-videos/{reel_id}/like", headers=grown)
+            self.assertEqual(liked.status_code, 200, liked.text)
+            self.assertEqual(client.put(f"/api/short-videos/{reel_id}/like", headers=child).status_code, 404)
+            self.assertEqual(client.post(f"/api/short-videos/{reel_id}/views", json={"watchedMs": 5000},
+                                         headers=child).status_code, 404)
+
+            self.assertEqual(client.put(approve, json={"adult": False}, headers=admin).json()["adult"], False)
+            self.assertEqual(sees(grown), nothing)
+
+            edit = f"/api/admin/series/{adult_id}"
+            self.assertEqual(client.patch(edit, data={"description": "", "adult": "maybe"},
+                                          headers=admin).status_code, 400)
+            self.assertEqual(client.patch(edit, data={"description": "", "adult": "false"},
+                                          headers=admin).status_code, 204)
+            self.assertEqual(client.get(f"/api/series/{adult_id}", headers=child).json()["isAdult"], False)
+            self.assertEqual(client.patch(edit, data={"description": ""}, headers=admin).status_code, 204)
+            self.assertEqual(client.get(f"/api/series/{adult_id}", headers=child).status_code, 200)
+            self.assertEqual(client.patch(edit, data={"description": "", "adult": "true"},
+                                          headers=admin).status_code, 204)
+            self.assertEqual(sees(child), nothing)
+
+            for series_id in (adult_id, plain_id):
+                self.assertEqual(client.delete(f"/api/admin/series/{series_id}", headers=admin).status_code, 204)
+            client.put("/api/admin/home", headers=admin, json={})
 
     def test_manhwa_and_chapter_management(self):
         with TestClient(app) as client:

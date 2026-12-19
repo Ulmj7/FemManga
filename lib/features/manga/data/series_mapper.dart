@@ -183,6 +183,7 @@ class ApiSeries {
       typesetter: optionalText(json['typesetter']),
       views: json['views'] is num ? json['views'].toString() : null,
       chatEnabled: json['chatEnabled'] != false,
+      adult: json['isAdult'] == true,
       chapters: chapters,
     );
   }

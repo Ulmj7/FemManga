@@ -114,4 +114,101 @@ void main() {
     await tap(find.byTooltip('Back'));
     expect(queries, [null, 'bold', 'bold']);
   });
+
+  testWidgets(
+    'admin approves an adult only after confirming, and can undo it',
+    (tester) async {
+      final requests = <Object?>[];
+      var adult = false;
+      Map<String, Object?> user(String id, String role) => {
+        'id': id,
+        'name': id == 'reader' ? 'Saraa' : 'Owner',
+        'email': '$id@example.test',
+        'role': role,
+        'createdAt': '2026-12-01T00:00:00+00:00',
+        'adult': role == 'ADMIN' || adult,
+        'access': {
+          'status': 'none',
+          'from': null,
+          'until': null,
+          'daysLeft': null,
+        },
+      };
+      final dio = Dio(BaseOptions(baseUrl: 'http://example.test/api/'))
+        ..httpClientAdapter = AuthAdapter((request) {
+          switch ((request.method, request.path)) {
+            case ('GET', 'admin/users'):
+              return authReply({
+                'total': 2,
+                'users': [user('reader', 'USER'), user('owner', 'ADMIN')],
+              });
+            case ('GET', 'admin/users/reader'):
+              return authReply({...user('reader', 'USER'), 'passes': []});
+            case ('GET', 'admin/users/owner'):
+              return authReply({...user('owner', 'ADMIN'), 'passes': []});
+            case ('PUT', 'admin/users/reader/adult'):
+              requests.add(request.data);
+              adult = (request.data as Map)['adult'] as bool;
+              return authReply({...user('reader', 'USER'), 'passes': []});
+            default:
+              throw StateError('Unexpected ${request.method} ${request.path}');
+          }
+        });
+      addTearDown(dio.close);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AdminUsersPage(api: AdminApi(dio), accountId: 'admin'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('18+ approved'), findsNothing);
+
+      Future<void> tap(Finder finder) async {
+        await tester.ensureVisible(finder);
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
+
+      SwitchListTile adultSwitch() => tester.widget<SwitchListTile>(
+        find.byKey(const ValueKey('admin-user-adult')),
+      );
+
+      await tap(find.text('Saraa'));
+      expect(adultSwitch().value, isFalse);
+      expect(find.textContaining('Treated as a child'), findsOneWidget);
+
+      await tap(find.byKey(const ValueKey('admin-user-adult')));
+      expect(find.text('Approve Saraa as an adult?'), findsOneWidget);
+      await tap(find.text('Cancel'));
+      expect(requests, isEmpty);
+      expect(adultSwitch().value, isFalse);
+
+      await tap(find.byKey(const ValueKey('admin-user-adult')));
+      await tap(find.byKey(const ValueKey('admin-user-adult-confirm')));
+      expect(requests, [
+        {'adult': true},
+      ]);
+      expect(adultSwitch().value, isTrue);
+      expect(find.text('Can find and read 18+ manhwa.'), findsOneWidget);
+
+      // Withdrawing approval needs no confirmation.
+      await tap(find.byKey(const ValueKey('admin-user-adult')));
+      expect(requests.last, {'adult': false});
+      expect(adultSwitch().value, isFalse);
+
+      await tap(find.byKey(const ValueKey('admin-user-adult')));
+      await tap(find.byKey(const ValueKey('admin-user-adult-confirm')));
+      await tap(find.byTooltip('Back'));
+      expect(find.textContaining('18+ approved'), findsOneWidget);
+
+      await tap(find.text('Owner'));
+      expect(adultSwitch().value, isTrue);
+      expect(adultSwitch().onChanged, isNull);
+      expect(
+        find.text('Administrators always see 18+ manhwa.'),
+        findsOneWidget,
+      );
+    },
+  );
 }

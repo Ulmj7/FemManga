@@ -149,7 +149,19 @@ class AccountDetailsPanel extends ConsumerWidget {
                       ),
                     ),
                   ),
-                if (showAgeControls)
+                if (data.adultApproved case final approved?)
+                  ListTile(
+                    key: const ValueKey('account-adult-status'),
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.eighteen_up_rating_outlined),
+                    title: const Text('18+ манхва'),
+                    subtitle: Text(
+                      approved
+                          ? 'Насанд хүрсэн гэж админ баталгаажуулсан.'
+                          : 'Админ баталгаажуулаагүй тул харагдахгүй.',
+                    ),
+                  )
+                else if (showAgeControls)
                   SwitchListTile(
                     key: const ValueKey('account-age-switch'),
                     contentPadding: EdgeInsets.zero,

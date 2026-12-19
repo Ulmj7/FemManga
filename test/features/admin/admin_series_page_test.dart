@@ -12,6 +12,7 @@ void main() {
     'a manhwa can edit details and confirm chapter and title deletion',
     (tester) async {
       var description = 'Original description';
+      var adult = false;
       var chapters = [
         {'id': 'chapter-2', 'number': 2, 'title': 'Second'},
       ];
@@ -23,11 +24,13 @@ void main() {
               return authReply({
                 'title': 'A manhwa',
                 'description': description,
+                'isAdult': adult,
                 'chapters': chapters,
               });
             case 'PATCH':
-              final form = request.data as FormData;
-              description = Map.fromEntries(form.fields)['description']!;
+              final form = Map.fromEntries((request.data as FormData).fields);
+              description = form['description']!;
+              adult = form['adult'] == 'true';
               return authReply(null, status: 204);
             case 'DELETE':
               removed.add(request.path);
@@ -72,9 +75,30 @@ void main() {
         find.widgetWithText(TextField, 'Description'),
         'Updated description',
       );
+      expect(
+        find.byKey(const ValueKey('admin-series-adult-note')),
+        findsNothing,
+      );
+      final adultSwitch = find.byKey(const ValueKey('admin-series-adult'));
+      await tester.ensureVisible(adultSwitch);
+      await tester.tap(adultSwitch);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
       expect(find.text('Updated description'), findsOneWidget);
+      expect(adult, isTrue);
+      expect(
+        find.byKey(const ValueKey('admin-series-adult-note')),
+        findsOneWidget,
+      );
+
+      // The dialog opens with the saved setting, so saving again keeps it.
+      await tester.tap(find.text('Edit manhwa'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<SwitchListTile>(adultSwitch).value, isTrue);
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(adult, isTrue);
 
       await tester.tap(find.byTooltip('Delete chapter 2'));
       await tester.pumpAndSettle();

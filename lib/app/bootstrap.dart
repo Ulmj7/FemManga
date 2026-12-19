@@ -135,11 +135,11 @@ Future<void> bootstrap() async {
         );
   final account = AccountController(
     accountRepository,
+    // The titles and chapter locks the server sends depend on this access,
+    // including whether Admin approved the reader for 18+ manhwa.
     onAccessChanged: () {
-      if (!AppConfig.usesNovelleBackend) {
-        liveCatalog.resetForSession();
-        unawaited(liveCatalog.refresh());
-      }
+      liveCatalog.resetForSession();
+      unawaited(liveCatalog.refresh());
     },
   );
   final bookmarks = BookmarksController(accountRepository, state);
@@ -155,6 +155,13 @@ Future<void> bootstrap() async {
   }
 
   bindAccount();
+  // Admin can approve a pass or 18+ access at any time; check again whenever
+  // the reader comes back to the app, so they need not sign in again.
+  AppLifecycleListener(
+    onResume: () {
+      if (auth.user != null) unawaited(account.load());
+    },
+  );
   var authVersion = auth.sessionVersion;
   auth.addListener(() {
     if (authVersion != auth.sessionVersion) {

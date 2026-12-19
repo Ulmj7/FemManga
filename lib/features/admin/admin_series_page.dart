@@ -149,6 +149,15 @@ class _AdminSeriesPageState extends ConsumerState<AdminSeriesPage> {
                         label: const Text('Upload chapter'),
                       ),
                     ),
+                    if (series.adult)
+                      const ListTile(
+                        key: ValueKey('admin-series-adult-note'),
+                        leading: Icon(Icons.eighteen_up_rating_outlined),
+                        title: Text('18+ manhwa'),
+                        subtitle: Text(
+                          'Hidden from readers you have not approved as adults.',
+                        ),
+                      ),
                     if (series.description.isNotEmpty)
                       ListTile(
                         title: const Text('Description'),

@@ -18,7 +18,7 @@ from sqlalchemy.orm import Mapped, Session, mapped_column
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
-from auth import admin_user, current_user, optional_user
+from auth import admin_user, current_user, optional_user, sees_adult
 from storage import Base, MEDIA, Series, User, engine, iso_now
 
 router = APIRouter(prefix="/api")
@@ -91,9 +91,13 @@ def session():
         yield db
 
 
-def known_reel(db, reel_id, *, public=True):
+def known_reel(db, reel_id, *, public=True, user=None, by_link=False):
     reel = db.get(Reel, str(reel_id))
     if reel is None or (public and not reel.visible):
+        raise HTTPException(404, "Reel not found.")
+    # Reels of 18+ manhwa look missing to children. The player fetches the video without a
+    # sign-in, so like chapter images, its link is only ever handed to viewers who may watch.
+    if public and not by_link and not sees_adult(user) and db.get(Series, reel.series_id).adult:
         raise HTTPException(404, "Reel not found.")
     return reel
 
@@ -178,6 +182,8 @@ def store_reel(series_id, description, source):
 def feed(request: Request, cursor: UUID | None = None, limit: int = Query(10, ge=1, le=20),
          db: Session = Depends(session), user: User | None = Depends(optional_user)):
     query = select(Reel).where(Reel.visible.is_(True))
+    if not sees_adult(user):
+        query = query.where(Reel.series_id.in_(select(Series.id).where(Series.adult.is_(False))))
     if cursor is not None:
         previous = db.get(Reel, str(cursor))
         if previous is None:
@@ -193,12 +199,12 @@ def feed(request: Request, cursor: UUID | None = None, limit: int = Query(10, ge
 @router.get("/short-videos/{reel_id}")
 def read_reel(request: Request, reel_id: UUID, db: Session = Depends(session),
               user: User | None = Depends(optional_user)):
-    return success(reel_json(request, db, known_reel(db, reel_id), user))
+    return success(reel_json(request, db, known_reel(db, reel_id, user=user), user))
 
 
 @router.get("/reel-media/{reel_id}.mp4", name="reel_media")
 def reel_media(reel_id: UUID, db: Session = Depends(session)):
-    known_reel(db, reel_id)
+    known_reel(db, reel_id, by_link=True)
     path = MEDIA / "reels" / f"{reel_id}.mp4"
     if not path.is_file():
         raise HTTPException(404, "Video not found.")
@@ -207,7 +213,7 @@ def reel_media(reel_id: UUID, db: Session = Depends(session)):
 
 def set_like(db, reel_id, user, liked):
     db.connection().exec_driver_sql("BEGIN IMMEDIATE")
-    reel = known_reel(db, reel_id)
+    reel = known_reel(db, reel_id, user=user)
     existing = db.get(ReelLike, (reel.id, user.id))
     if liked and existing is None:
         db.add(ReelLike(reel_id=reel.id, user_id=user.id))
@@ -236,7 +242,7 @@ class WatchTime(BaseModel):
 @router.post("/short-videos/{reel_id}/views")
 def record_view(reel_id: UUID, body: WatchTime, user: User = Depends(current_user), db: Session = Depends(session)):
     db.connection().exec_driver_sql("BEGIN IMMEDIATE")
-    reel = known_reel(db, reel_id)
+    reel = known_reel(db, reel_id, user=user)
     day = datetime.now(UTC).date().isoformat()
     counted = (body.watchedMs >= min(3000, math.ceil(reel.duration * 1000))
                and db.get(ReelView, (reel.id, user.id, day)) is None)

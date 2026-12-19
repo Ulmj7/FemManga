@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from starlette.datastructures import UploadFile
 from starlette.concurrency import run_in_threadpool
 
-from auth import admin_user, optional_user, router as auth_router
+from auth import admin_user, optional_user, router as auth_router, sees_adult
 from extras import Reel, ReelLike, ReelView, router as extras_router
 from home_layout import curate, remove_series_from_layout, router as home_router
 from premium import admin_router as orders_router, router as premium_router
@@ -44,6 +44,7 @@ STATUSES = {
         ("incomplete", "Incomplete", "#7188A2"),
     ])
 }
+ADULT = {"id": "adult", "slug": "adult", "name": "18+"}
 
 
 @app.exception_handler(HTTPException)
@@ -70,8 +71,19 @@ def series_json(request, row, cover=None):
         thumbnail = str(request.url_for("series_cover", series_id=row.id, version=row.cover_version))
     else:
         thumbnail = media_url(request, cover.id, "cover.webp") if cover else ""
-    return {"id": row.id, "title": row.title, "status": STATUSES[row.status_key], "genres": [],
+    return {"id": row.id, "title": row.title, "status": STATUSES[row.status_key],
+            "genres": [ADULT] if row.adult else [], "isAdult": row.adult,
             "description": row.description, "thumbnail": thumbnail, "chatEnabled": False}
+
+
+def hidden(row, user):
+    """18+ manhwa looks missing to children, so its title, cover and chapters never reach them."""
+    return row is None or (row.adult and not sees_adult(user))
+
+
+def visible_series(user):
+    query = select(Series)
+    return query if sees_adult(user) else query.where(Series.adult.is_(False))
 
 
 def episode_json(request, chapter, with_pages=False, access=True):
@@ -94,14 +106,17 @@ def chapters_for(db, series_id):
                       .order_by(Chapter.number.desc())).all()
 
 
-def series_list(request, db, *, chapters=None):
+def series_list(request, db, user, *, chapters=None, adult_only=False):
     covers = {}
     if chapters is None:
         chapters = db.scalars(select(Chapter).order_by(Chapter.number))
     for chapter in chapters:
         covers.setdefault(chapter.series_id, chapter)
+    query = visible_series(user)
+    if adult_only:
+        query = query.where(Series.adult.is_(True))
     return [series_json(request, row, covers.get(row.id))
-            for row in db.scalars(select(Series).order_by(Series.title))]
+            for row in db.scalars(query.order_by(Series.title))]
 
 
 @app.get("/api/health")
@@ -110,7 +125,8 @@ def health():
 
 
 @app.get("/api/schedule")
-def schedule(request: Request, response: Response, db: Session = Depends(session)):
+def schedule(request: Request, response: Response, db: Session = Depends(session),
+             user: User | None = Depends(optional_user)):
     parameters = request.query_params.multi_items()
     days = request.query_params.get("days", "7")
     if (len(parameters) > 1 or any(key != "days" for key, _ in parameters)
@@ -124,7 +140,7 @@ def schedule(request: Request, response: Response, db: Session = Depends(session
                      .where(ScheduledRelease.release_date.between(first, last))
                      .order_by(ScheduledRelease.release_date, ScheduledRelease.id)).all()
     if rows:
-        series = {row["id"]: row for row in series_list(request, db)}
+        series = {row["id"]: row for row in series_list(request, db, user)}
         for row in rows:
             title = series.get(row.series_id)
             if title is None:
@@ -132,7 +148,7 @@ def schedule(request: Request, response: Response, db: Session = Depends(session
             dates[row.release_date].append({
                 "id": row.id, "description": row.description,
                 "series": {"id": title["id"], "title": title["title"],
-                           "thumbnail": title["thumbnail"], "isAdult": False, "isAvailable": True},
+                           "thumbnail": title["thumbnail"], "isAdult": title["isAdult"], "isAvailable": True},
             })
     response.headers["Cache-Control"] = "no-store"
     return {"from": first, "to": last, "timezone": timezone.key,
@@ -141,11 +157,11 @@ def schedule(request: Request, response: Response, db: Session = Depends(session
 
 @app.get("/api/series")
 def series(request: Request, q: str = "", status: str = "", genre: str = "",
-           db: Session = Depends(session)):
-    if genre:
+           db: Session = Depends(session), user: User | None = Depends(optional_user)):
+    if genre and (genre != ADULT["slug"] or not sees_adult(user)):
         return []
     return [
-        row for row in series_list(request, db)
+        row for row in series_list(request, db, user, adult_only=bool(genre))
         if (not status or row["status"]["id"] == status)
         and q.strip().casefold() in row["title"].casefold()
     ]
@@ -154,7 +170,7 @@ def series(request: Request, q: str = "", status: str = "", genre: str = "",
 @app.get("/api/curation/home")
 def home(request: Request, db: Session = Depends(session), user: User | None = Depends(optional_user)):
     chapters = list(db.scalars(select(Chapter).order_by(Chapter.number)))
-    layout = curate(db, series_list(request, db, chapters=chapters), chapters)
+    layout = curate(db, series_list(request, db, user, chapters=chapters), chapters)
     if layout["display"]["manualLatest"]:
         access = ReaderAccess(db, user)
         newest = {}
@@ -184,14 +200,39 @@ def statuses():
 
 
 @app.get("/api/genres")
-def genres():
-    return []
+def genres(db: Session = Depends(session), user: User | None = Depends(optional_user)):
+    if not sees_adult(user):
+        return []
+    count = len(db.scalars(select(Series.id).where(Series.adult.is_(True))).all())
+    return [{**ADULT, "count": count}] if count else []
+
+
+@app.get("/api/genres/{slug}/series")
+def genre_series(request: Request, slug: str, sort: str = Query("popular", pattern="^(popular|latest)$"),
+                 page: int = Query(1, ge=1), limit: int = Query(24, ge=1, le=100),
+                 db: Session = Depends(session), user: User | None = Depends(optional_user)):
+    if slug != ADULT["slug"] or not sees_adult(user):
+        raise HTTPException(404, "Category not found.")
+    chapters = list(db.scalars(select(Chapter).order_by(Chapter.number)))
+    rows = series_list(request, db, user, chapters=chapters, adult_only=True)
+    counts, newest = {}, {}
+    for chapter in chapters:
+        counts[chapter.series_id] = counts.get(chapter.series_id, 0) + 1
+        newest[chapter.series_id] = max(newest.get(chapter.series_id, ""), chapter.published_at)
+    if sort == "latest":
+        rows.sort(key=lambda row: newest.get(row["id"], ""), reverse=True)
+    else:
+        rows.sort(key=lambda row: -counts.get(row["id"], 0))
+    pages = math.ceil(len(rows) / limit)
+    return {"genre": ADULT, "items": rows[(page - 1) * limit:page * limit], "page": page, "limit": limit,
+            "total": len(rows), "totalPages": pages, "hasNextPage": page < pages}
 
 
 @app.get("/api/series/{series_id}")
-def detail(request: Request, series_id: UUID, db: Session = Depends(session)):
+def detail(request: Request, series_id: UUID, db: Session = Depends(session),
+           user: User | None = Depends(optional_user)):
     row = db.get(Series, str(series_id))
-    if row is None:
+    if hidden(row, user):
         raise HTTPException(404, "Series not found.")
     chapters = chapters_for(db, row.id)
     return {**series_json(request, row, chapters[-1] if chapters else None),
@@ -199,10 +240,12 @@ def detail(request: Request, series_id: UUID, db: Session = Depends(session)):
 
 
 @app.get("/api/episodes/latest")
-def latest(request: Request, db: Session = Depends(session)):
-    # The app asks for this list without a sign-in, so access is checked when a chapter opens.
-    series_by_id = {row["id"]: row for row in series_list(request, db)}
-    chapters = db.scalars(select(Chapter).order_by(Chapter.published_at.desc()).limit(50))
+def latest(request: Request, db: Session = Depends(session), user: User | None = Depends(optional_user)):
+    # Chapter access is checked when a chapter opens; 18+ titles are left out here already.
+    series_by_id = {row["id"]: row for row in series_list(request, db, user)}
+    shown = visible_series(user).with_only_columns(Series.id)
+    chapters = db.scalars(select(Chapter).where(Chapter.series_id.in_(shown))
+                          .order_by(Chapter.published_at.desc()).limit(50))
     return [{**episode_json(request, chapter), "series": series_by_id[chapter.series_id]}
             for chapter in chapters]
 
@@ -210,6 +253,9 @@ def latest(request: Request, db: Session = Depends(session)):
 @app.get("/api/episodes/series/{series_id}")
 def episodes(request: Request, series_id: UUID, db: Session = Depends(session),
              user: User | None = Depends(optional_user)):
+    row = db.get(Series, str(series_id))
+    if row is not None and hidden(row, user):
+        raise HTTPException(404, "Series not found.")
     access = ReaderAccess(db, user, str(series_id))
     return [episode_json(request, chapter, access=access(chapter))
             for chapter in chapters_for(db, str(series_id))]
@@ -219,7 +265,7 @@ def episodes(request: Request, series_id: UUID, db: Session = Depends(session),
 def reader_number(request: Request, series_id: UUID, number: float, db: Session = Depends(session),
                   user: User | None = Depends(optional_user)):
     chapter = db.scalar(select(Chapter).where(Chapter.series_id == str(series_id), Chapter.number == number))
-    if chapter is None:
+    if chapter is None or hidden(db.get(Series, chapter.series_id), user):
         raise HTTPException(404, "Chapter not found.")
     ReaderAccess(db, user, chapter.series_id).require(chapter)
     return episode_json(request, chapter, with_pages=True)
@@ -229,7 +275,7 @@ def reader_number(request: Request, series_id: UUID, number: float, db: Session 
 def reader(request: Request, chapter_id: UUID, db: Session = Depends(session),
            user: User | None = Depends(optional_user)):
     chapter = db.get(Chapter, str(chapter_id))
-    if chapter is None:
+    if chapter is None or hidden(db.get(Series, chapter.series_id), user):
         raise HTTPException(404, "Chapter not found.")
     ReaderAccess(db, user, chapter.series_id).require(chapter)
     return episode_json(request, chapter, with_pages=True)
@@ -274,6 +320,7 @@ def clean_series_title(value):
 class NewSeries(BaseModel):
     title: str
     description: str = ""
+    adult: bool = False
 
 
 @app.post("/api/admin/series", status_code=201, dependencies=[Depends(admin_user)])
@@ -286,7 +333,7 @@ def create_series(body: NewSeries, db: Session = Depends(session)):
         raise HTTPException(409, "A manhwa already uses that title.")
     series_id = str(uuid4())
     db.add(Series(id=series_id, name_key=title.casefold(), title=title,
-                  description=body.description.strip()))
+                  description=body.description.strip(), adult=body.adult))
     db.commit()
     return {"id": series_id}
 
@@ -307,13 +354,16 @@ def admin_series(request: Request, series_id: UUID, db: Session = Depends(sessio
 async def edit_series(request: Request, series_id: UUID):
     limit = 20 * 1024 * 1024
     check_upload_size(request, limit)
-    async with request.form(max_files=1, max_fields=3, max_part_size=32768) as form:
+    async with request.form(max_files=1, max_fields=4, max_part_size=32768) as form:
         description = form.get("description")
         title = clean_series_title(form["title"]) if "title" in form else None
         cover = form.get("cover")
         status = form.get("status")
+        adult = form.get("adult")
         if status is not None and (not isinstance(status, str) or status not in STATUSES):
             raise HTTPException(400, "Choose a valid publication status.")
+        if adult is not None and adult not in ("true", "false"):
+            raise HTTPException(400, "Choose whether the manhwa is 18+.")
         if not isinstance(description, str) or len(description) > 8000:
             raise HTTPException(400, "Enter an introduction of up to 8,000 characters.")
         if cover is not None and (not isinstance(cover, UploadFile) or not 0 < (cover.size or 0) <= limit):
@@ -321,7 +371,7 @@ async def edit_series(request: Request, series_id: UUID):
         try:
             updated = await run_in_threadpool(
                 update_series, str(series_id), description.strip(), None if cover is None else cover.file,
-                title=title, status=status,
+                title=title, status=status, adult=None if adult is None else adult == "true",
             )
         except DuplicateSeries as error:
             raise HTTPException(409, "A manhwa already uses that title.") from error

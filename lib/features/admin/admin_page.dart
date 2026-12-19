@@ -129,7 +129,13 @@ class AdminPage extends ConsumerWidget {
                                 const Icon(Icons.auto_stories_outlined),
                           ),
                     title: Text(series.title),
-                    subtitle: canEdit ? const Text('Manage chapters') : null,
+                    subtitle: canEdit
+                        ? Text(
+                            series.adult
+                                ? '18+ · Manage chapters'
+                                : 'Manage chapters',
+                          )
+                        : null,
                     trailing: canEdit ? const Icon(Icons.chevron_right) : null,
                     onTap: canEdit
                         ? () => _manage(context, api, accountId, series.id)

@@ -86,6 +86,9 @@ def curate(db, rows, chapters):
     by_id = {row["id"]: row for row in rows}
     published = {}
     for chapter in chapters:
+        # Rows hold only what this viewer may see, so 18+ chapters are skipped for children.
+        if chapter.series_id not in by_id:
+            continue
         times = published.setdefault(chapter.series_id, [])
         times.append(chapter.published_at)
     newest = sorted(published, key=lambda key: (min(published[key]), key), reverse=True)

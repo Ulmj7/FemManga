@@ -203,9 +203,13 @@ class MangaDetailData {
     this.videos = const [],
     this.comments = const [],
     this.chatEnabled = true,
+    this.adult = false,
   });
   final String id, title;
   final bool chatEnabled;
+
+  /// 18+ titles only reach readers the server knows are adults.
+  final bool adult;
   final MediaRef? cover;
   final MediaRef? heroBackground, heroForeground;
   final DetailThemeOverride? detailThemeOverride;

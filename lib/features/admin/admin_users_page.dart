@@ -182,7 +182,10 @@ class _AdminUsersPageState extends State<AdminUsersPage> {
                         : Icons.person_outline,
                   ),
                   title: Text(user.name),
-                  subtitle: Text('${user.email}\n${_accessLabel(user)}'),
+                  subtitle: Text(
+                    '${user.email}\n${_accessLabel(user)}'
+                    '${user.adult && user.role != 'ADMIN' ? ' · 18+ approved' : ''}',
+                  ),
                   isThreeLine: true,
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => _open(user),
@@ -251,6 +254,49 @@ class _AdminUserPageState extends State<AdminUserPage> {
       setState(() {
         _detail = Future.value(updated);
       });
+    }
+  }
+
+  Future<void> _setAdult(AdminUser user, bool adult) async {
+    if (adult) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text('Approve ${user.name} as an adult?'),
+          content: const Text(
+            'They will be able to find and read 18+ manhwa. '
+            'Only approve readers you know are 18 or older.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              key: const ValueKey('admin-user-adult-confirm'),
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Approve'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true) return;
+    }
+    setState(() => _busy = true);
+    try {
+      final updated = await widget.api.setAdult(
+        userId: widget.userId,
+        adult: adult,
+        accountId: widget.accountId,
+      );
+      if (mounted) setState(() => _detail = Future.value(updated));
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(_message(error))));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -340,6 +386,24 @@ class _AdminUserPageState extends State<AdminUserPage> {
                       label: const Text('Grant access'),
                     ),
                   ),
+                const SizedBox(height: 8),
+                SwitchListTile(
+                  key: const ValueKey('admin-user-adult'),
+                  contentPadding: EdgeInsets.zero,
+                  secondary: const Icon(Icons.eighteen_up_rating_outlined),
+                  title: const Text('Adult (18+)'),
+                  subtitle: Text(
+                    user.role == 'ADMIN'
+                        ? 'Administrators always see 18+ manhwa.'
+                        : user.adult
+                        ? 'Can find and read 18+ manhwa.'
+                        : 'Treated as a child: 18+ manhwa stays hidden.',
+                  ),
+                  value: user.adult,
+                  onChanged: user.role == 'ADMIN' || _busy
+                      ? null
+                      : (value) => _setAdult(user, value),
+                ),
                 const Divider(height: 32),
                 Text(
                   'Access periods',

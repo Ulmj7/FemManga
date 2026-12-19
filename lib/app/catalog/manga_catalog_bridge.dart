@@ -99,6 +99,7 @@ MangaDetailData _detail(Manga item) => MangaDetailData(
   releaseSchedule: item.releaseSchedule,
   accessLabel: item.accessLabel,
   views: item.views,
+  adult: item.isAdult,
   featuredVideo: item.featuredVideo == null
       ? null
       : ExternalVideoPreview(

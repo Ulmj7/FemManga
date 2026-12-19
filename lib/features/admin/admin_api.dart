@@ -28,6 +28,7 @@ typedef AdminSeries = ({
   String title,
   String description,
   String status,
+  bool adult,
   List<AdminChapter> chapters,
 });
 
@@ -43,6 +44,7 @@ typedef AdminUser = ({
   String email,
   String role,
   String createdAt,
+  bool adult,
   AdminAccess access,
 });
 typedef AdminPass = ({
@@ -64,6 +66,7 @@ AdminUser _user(Map<String, dynamic> row) {
     email: apiString(row, 'email'),
     role: apiString(row, 'role'),
     createdAt: apiString(row, 'createdAt'),
+    adult: row['adult'] == true,
     access: (
       status: apiString(access, 'status'),
       from: apiOptionalString(access['from']),
@@ -175,10 +178,12 @@ class AdminApi {
     required String title,
     required String description,
     required String accountId,
+    bool adult = false,
   }) async {
     final data = await _send('POST', 'admin/series', {
       'title': title,
       'description': description,
+      'adult': adult,
     }, accountId);
     return apiString(apiObject(data), 'id');
   }
@@ -197,6 +202,7 @@ class AdminApi {
       status: row['status'] is Map
           ? apiString(apiObject(row['status']), 'id')
           : 'ongoing',
+      adult: row['isAdult'] == true,
       chapters: [
         for (final chapter in apiObjects(row['chapters']))
           (
@@ -231,6 +237,7 @@ class AdminApi {
     required String title,
     required String description,
     required String status,
+    required bool adult,
     required PlatformFile? cover,
     required String accountId,
   }) async {
@@ -238,6 +245,7 @@ class AdminApi {
       'title': title,
       'description': description,
       'status': status,
+      'adult': '$adult',
     });
     if (cover != null) body.files.add(MapEntry('cover', await _file(cover)));
     await _send(
@@ -376,6 +384,17 @@ class AdminApi {
     await _send('POST', 'admin/users/${Uri.encodeComponent(userId)}/passes', {
       'startMonth': startMonth,
       'months': months,
+    }, accountId),
+  );
+
+  /// Only approved adults (and administrators) are sent 18+ manhwa.
+  Future<AdminUserDetail> setAdult({
+    required String userId,
+    required bool adult,
+    required String accountId,
+  }) async => _userDetail(
+    await _send('PUT', 'admin/users/${Uri.encodeComponent(userId)}/adult', {
+      'adult': adult,
     }, accountId),
   );
 

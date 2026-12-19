@@ -52,6 +52,8 @@ class User(Base):
     password_hash: Mapped[str]
     role: Mapped[str]
     created_at: Mapped[str]
+    # Admin approves each adult reader; everyone else is treated as a child.
+    adult: Mapped[bool] = mapped_column(default=False, server_default="0")
 
 
 class Login(Base):
@@ -71,6 +73,8 @@ class Series(Base):
     description: Mapped[str] = mapped_column(default="")
     cover_version: Mapped[str | None]
     status_key: Mapped[str] = mapped_column(default="ongoing", server_default="ongoing")
+    # 18+ manhwa is only ever sent to approved adults and administrators.
+    adult: Mapped[bool] = mapped_column(default=False, server_default="0")
 
 
 class Chapter(Base):
@@ -139,7 +143,7 @@ def inspect_image(source):
     return width, height, extension
 
 
-def update_series(series_id, description, cover, *, title=None, status=None):
+def update_series(series_id, description, cover, *, title=None, status=None, adult=None):
     with TemporaryDirectory(dir=MEDIA) as staging, Session(engine) as db:
         cover_version = None
         if cover is not None:
@@ -160,6 +164,8 @@ def update_series(series_id, description, cover, *, title=None, status=None):
             series.name_key = title.casefold()
         if status is not None:
             series.status_key = status
+        if adult is not None:
+            series.adult = adult
         series.description = description
         destination = None
         old_cover = series.cover_version
@@ -252,9 +258,14 @@ def publish(title, number, chapter_title, sources, *, replace_existing=False, se
 
 Base.metadata.create_all(engine)
 
-# Older LAN libraries already have a series table.
+# Older LAN libraries already have these tables, so add the newer columns in place.
 with engine.begin() as connection:
     connection.exec_driver_sql("BEGIN IMMEDIATE")
-    columns = {row[1] for row in connection.exec_driver_sql("PRAGMA table_info(series)")}
-    if "status_key" not in columns:
-        connection.exec_driver_sql("ALTER TABLE series ADD COLUMN status_key TEXT NOT NULL DEFAULT 'ongoing'")
+    for table, column, definition in [
+        ("series", "status_key", "TEXT NOT NULL DEFAULT 'ongoing'"),
+        ("series", "adult", "BOOLEAN NOT NULL DEFAULT 0"),
+        ("users", "adult", "BOOLEAN NOT NULL DEFAULT 0"),
+    ]:
+        columns = {row[1] for row in connection.exec_driver_sql(f"PRAGMA table_info({table})")}
+        if column not in columns:
+            connection.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")

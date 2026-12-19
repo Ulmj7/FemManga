@@ -116,6 +116,7 @@ void main() {
         <
           ({String route, String series, List<String?> files, List<int> sizes})
         >[];
+    Object? created;
     final dio = Dio(BaseOptions(baseUrl: 'http://example.test/api/'))
       ..httpClientAdapter = AuthAdapter((request) {
         if (request.data case final FormData form) {
@@ -128,9 +129,10 @@ void main() {
           return authReply({'id': 'uploaded'}, status: 201);
         }
         return switch ((request.method, request.path)) {
-          ('POST', 'admin/series') => authReply({
-            'id': 'new-manhwa',
-          }, status: 201),
+          ('POST', 'admin/series') => () {
+            created = request.data;
+            return authReply({'id': 'new-manhwa'}, status: 201);
+          }(),
           ('GET', 'admin/series/new-manhwa') => authReply({
             'title': 'New manhwa',
             'chapters': [],
@@ -149,7 +151,11 @@ void main() {
           catalogProvider.overrideWithValue(
             const LocalCatalog(
               manga: [
-                MangaDetailData(id: 'existing', title: 'Existing manhwa'),
+                MangaDetailData(
+                  id: 'existing',
+                  title: 'Existing manhwa',
+                  adult: true,
+                ),
               ],
             ),
           ),
@@ -165,12 +171,18 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    expect(find.text('18+ · Manage chapters'), findsOneWidget);
     await tap('Add manhwa');
     await tester.enterText(
       find.widgetWithText(TextField, 'Manhwa title'),
       'New manhwa',
     );
+    final adult = find.byKey(const ValueKey('admin-series-adult'));
+    await tester.ensureVisible(adult);
+    await tester.tap(adult);
+    await tester.pumpAndSettle();
     await tap('Create');
+    expect(created, {'title': 'New manhwa', 'description': '', 'adult': true});
     expect(find.text('New manhwa'), findsOneWidget);
     expect(find.text('Upload reel'), findsNothing);
 

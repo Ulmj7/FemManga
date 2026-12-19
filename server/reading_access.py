@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import ForeignKey, func, or_, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
-from auth import admin_user, current_user, serialize
+from auth import admin_user, current_user, sees_adult, serialize
 from storage import Base, Chapter, User, begin_write, engine, iso_now
 
 FREE_CHAPTERS = 3
@@ -195,6 +195,25 @@ def grant_pass(user_id: UUID, body: PassInput, admin: User = Depends(admin_user)
         return user_detail(db, user_id)
 
 
+class AdultInput(BaseModel):
+    adult: bool = Field(strict=True)
+
+
+@admin_router.put("/{user_id}/adult")
+def set_adult(user_id: UUID, body: AdultInput):
+    """Only Admin decides who is an adult; readers cannot approve themselves."""
+    with Session(engine) as db:
+        begin_write(db)
+        user = db.get(User, str(user_id))
+        if user is None:
+            raise HTTPException(404, "User not found.")
+        if user.role == "ADMIN":
+            raise HTTPException(400, "Administrators always see 18+ manhwa.")
+        user.adult = body.adult
+        db.commit()
+        return user_detail(db, user_id)
+
+
 @admin_router.delete("/{user_id}/passes/{pass_id}", status_code=204)
 def revoke_pass(user_id: UUID, pass_id: UUID):
     with Session(engine) as db:
@@ -211,6 +230,6 @@ def my_reading_access(user: User = Depends(current_user)):
     with Session(engine) as db:
         if user.role == "ADMIN":
             return {"status": "unlimited", "from": None, "until": None, "daysLeft": None,
-                    "freeChapters": FREE_CHAPTERS}
+                    "freeChapters": FREE_CHAPTERS, "adult": True}
         passes = passes_by_user(db, [user.id])[user.id]
-        return {**summary(passes, today()), "freeChapters": FREE_CHAPTERS}
+        return {**summary(passes, today()), "freeChapters": FREE_CHAPTERS, "adult": sees_adult(user)}

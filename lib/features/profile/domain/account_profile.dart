@@ -126,6 +126,7 @@ class AccountProfile {
     this.premiumUntil,
     this.premiumDaysLeft,
     this.ageConfirmedAt,
+    this.adultApproved,
     this.bookmarkPreview = const [],
     this.historyPreview = const [],
   });
@@ -168,6 +169,10 @@ class AccountProfile {
   final num? points;
   final int? level, rank, premiumDaysLeft;
   final DateTime? premiumUntil, ageConfirmedAt;
+
+  /// Whether Admin approved this reader for 18+ manhwa, on servers where Admin
+  /// decides. Null where readers confirm their own age instead.
+  final bool? adultApproved;
   final List<AccountBookmark> bookmarkPreview;
   final List<AccountHistoryPreview> historyPreview;
 
@@ -180,6 +185,7 @@ class AccountProfile {
     premiumUntil: premiumUntil,
     premiumDaysLeft: premiumDaysLeft,
     ageConfirmedAt: ageConfirmedAt,
+    adultApproved: adultApproved,
     bookmarkPreview: bookmarkPreview,
     historyPreview: historyPreview,
   );
@@ -192,6 +198,7 @@ class AccountProfile {
     premiumUntil: premiumUntil,
     premiumDaysLeft: premiumDaysLeft,
     ageConfirmedAt: value,
+    adultApproved: adultApproved,
     bookmarkPreview: bookmarkPreview,
     historyPreview: historyPreview,
   );

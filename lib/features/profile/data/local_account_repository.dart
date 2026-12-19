@@ -4,6 +4,7 @@ import '../../../core/local_state.dart';
 import '../../../core/network/api_failure.dart';
 import '../domain/account_profile.dart';
 import '../domain/account_repository.dart';
+import 'reading_access_api.dart';
 
 /// Stores per-account settings and bookmarks on the device.
 class LocalAccountRepository implements AccountRepository {
@@ -28,19 +29,25 @@ class LocalAccountRepository implements AccountRepository {
   final AccountIdentity Function() identity;
   final LocalState? local;
 
-  /// The server's active reading access, or null when the reader has none.
-  final Future<({DateTime until, int? daysLeft})?> Function()? readingAccess;
+  /// The server's answer for this reader, or null when it could not be read.
+  final Future<ReadingAccess?> Function()? readingAccess;
   final DateTime Function() _now;
   final Map<String, Map<String, dynamic>> _rows = {};
+
+  /// The last answer per account, kept so a dropped connection does not look
+  /// like a lost pass or a withdrawn 18+ approval.
+  final Map<String, ReadingAccess> _access = {};
   final Map<String, String> _uploads = {};
   int _uploadNumber = 0;
   @override
   bool get isMock => false;
   Map<String, dynamic> _row(String id) => _rows.putIfAbsent(id, () => {});
   AccountProfile get _profile => _build();
-  AccountProfile _build({({DateTime until, int? daysLeft})? access}) {
+  AccountProfile _build({ReadingAccess? access}) {
     final base = identity(), row = _row(base.id);
     final saved = _saved(base.id);
+    if (access != null) _access[base.id] = access;
+    access = _access[base.id];
     return AccountProfile(
       identity: AccountIdentity(
         id: base.id,
@@ -53,6 +60,8 @@ class LocalAccountRepository implements AccountRepository {
       premiumUntil: access?.until,
       premiumDaysLeft: access?.daysLeft ?? (isMock ? 0 : null),
       ageConfirmedAt: accountDate(row['ageConfirmedAt']),
+      // The server decides who is an adult, so there is nothing to confirm here.
+      adultApproved: readingAccess == null ? null : access?.adult ?? false,
       bookmarkPreview: saved.values.take(3).toList(),
     );
   }

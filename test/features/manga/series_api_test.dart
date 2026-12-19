@@ -98,6 +98,7 @@ void main() {
       expect(cached.detailThemeOverride?.background.toARGB32(), 0xff7fba59);
       expect(cached.detailThemeOverride?.accent.toARGB32(), 0xff6cc3e0);
       expect(cached.chatEnabled, isFalse);
+      expect(cached.adult, isTrue);
       expect(cached.chapters, isEmpty);
     },
   );

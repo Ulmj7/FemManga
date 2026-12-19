@@ -65,6 +65,7 @@ class AccountController extends ChangeNotifier {
       data = next;
       if (previous != null &&
           (previous.ageConfirmedAt != next.ageConfirmedAt ||
+              previous.adultApproved != next.adultApproved ||
               previous.premiumUntil != next.premiumUntil)) {
         onAccessChanged?.call();
       }

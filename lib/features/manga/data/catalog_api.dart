@@ -25,8 +25,8 @@ CatalogGenre parseGenre(Object? value, {bool requireCount = true}) {
   );
 }
 
-/// Public genre/ranking-style requests stay separate from session-bound reads
-/// and the required-bearer like operation.
+/// Genre requests use the session-bound client because a server may offer a
+/// category, such as 18+, only to readers it knows are adults.
 class CatalogApi {
   CatalogApi({
     required this.client,
@@ -60,7 +60,7 @@ class CatalogApi {
 
   Future<List<CatalogGenre>> genres({GenreSort sort = GenreSort.count}) async =>
       catalogArray(
-        await _request(publicClient, 'genres', query: {'sort': sort.name}),
+        await _request(client, 'genres', query: {'sort': sort.name}),
       ).map(parseGenre).toList();
 
   Future<List<LegacyGenre>> legacyGenres() async => [
@@ -86,7 +86,7 @@ class CatalogApi {
     final encoded = Uri.encodeComponent(slug);
     final json = catalogObject(
       await _request(
-        publicClient,
+        client,
         'genres/$encoded/series',
         query: {'sort': sort.name, 'page': page, 'limit': limit},
       ),

@@ -54,9 +54,14 @@ def new_user(email, name, password, role):
                 password_hash=hash_password(password), role=role, created_at=iso_now())
 
 
+def sees_adult(user):
+    """Signed-out visitors and readers Admin has not approved never receive 18+ manhwa."""
+    return user is not None and (user.role == "ADMIN" or bool(user.adult))
+
+
 def serialize(user):
     return {"id": user.id, "email": user.email, "name": user.name,
-            "role": user.role, "createdAt": user.created_at}
+            "role": user.role, "createdAt": user.created_at, "adult": sees_adult(user)}
 
 
 def issue(db, user):

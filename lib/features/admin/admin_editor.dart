@@ -51,6 +51,7 @@ class _AdminEditorState extends State<AdminEditor> {
     'incomplete': 'Incomplete',
   };
   late String _status = widget.series?.status ?? 'ongoing';
+  late bool _adult = widget.series?.adult ?? false;
   bool get _editing => widget.series != null;
 
   @override
@@ -206,6 +207,7 @@ class _AdminEditorState extends State<AdminEditor> {
           title: title,
           description: _description.text,
           status: _status,
+          adult: _adult,
           cover: _images.firstOrNull,
           accountId: widget.accountId,
         );
@@ -227,6 +229,7 @@ class _AdminEditorState extends State<AdminEditor> {
         id = await widget.api.createSeries(
           title: title,
           description: _description.text,
+          adult: _adult,
           accountId: widget.accountId,
         );
       }
@@ -295,6 +298,18 @@ class _AdminEditorState extends State<AdminEditor> {
                     ? null
                     : (value) => setState(() => _status = value!),
               ),
+            SwitchListTile(
+              key: const ValueKey('admin-series-adult'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('18+ manhwa'),
+              subtitle: const Text(
+                'Only readers you approve as adults can find and read it.',
+              ),
+              value: _adult,
+              onChanged: _busy
+                  ? null
+                  : (value) => setState(() => _adult = value),
+            ),
           ] else ...[
             TextField(
               controller: _number,

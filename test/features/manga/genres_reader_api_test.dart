@@ -50,7 +50,7 @@ void main() {
   };
 
   test(
-    'preferred genres preserve slug/count and use public sort requests',
+    'preferred genres preserve slug/count and send the reader sign-in',
     () async {
       final h = harness();
       await h.auth.login();
@@ -62,9 +62,10 @@ void main() {
       expect(groups.first.first.count, 2);
       expect(h.calls('genres'), hasLength(1));
       expect(h.calls('genres').single.queryParameters, {'sort': 'count'});
+      // A server may offer some categories, such as 18+, only to adults.
       expect(
-        h.calls('genres').single.headers.containsKey('Authorization'),
-        isFalse,
+        h.calls('genres').single.headers['Authorization'],
+        'Bearer access-1',
       );
       await h.repo.fetchGenres(sort: GenreSort.name);
       expect(h.calls('genres').last.queryParameters, {'sort': 'name'});
@@ -83,7 +84,7 @@ void main() {
   });
 
   test(
-    'genre page uses canonical slug, pagination, sort and no bearer',
+    'genre page uses canonical slug, pagination, sort and the reader sign-in',
     () async {
       final h = harness();
       await h.auth.login();
@@ -96,7 +97,7 @@ void main() {
       expect(result.hasNextPage, isFalse);
       final call = h.calls('genres/custom-genre/series').single;
       expect(call.queryParameters, {'sort': 'latest', 'page': 1, 'limit': 24});
-      expect(call.headers.containsKey('Authorization'), isFalse);
+      expect(call.headers['Authorization'], 'Bearer access-1');
     },
   );
 
