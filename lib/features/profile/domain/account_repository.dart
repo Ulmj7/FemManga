@@ -3,6 +3,7 @@ import 'account_profile.dart';
 abstract interface class AccountRepository {
   bool get isMock;
   Future<AccountProfile> fetchProfile();
+  Future<AccountProfile> requestAdultVerification();
   Future<AccountIdentity> rename(String name);
   Future<AvatarTicket> presignAvatar(String fileName, String mimeType);
   Future<void> uploadAvatar(AvatarTicket ticket, AvatarFile file);

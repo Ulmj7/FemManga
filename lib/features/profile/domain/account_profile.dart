@@ -116,6 +116,8 @@ List<Object?> accountPreview(Object? value) {
   throw const FormatException('Invalid account preview');
 }
 
+enum AdultVerification { none, pending, declined, approved }
+
 class AccountProfile {
   const AccountProfile({
     required this.identity,
@@ -127,6 +129,7 @@ class AccountProfile {
     this.premiumDaysLeft,
     this.ageConfirmedAt,
     this.adultApproved,
+    this.adultVerification,
     this.bookmarkPreview = const [],
     this.historyPreview = const [],
   });
@@ -173,6 +176,7 @@ class AccountProfile {
   /// Whether Admin approved this reader for 18+ manhwa, on servers where Admin
   /// decides. Null where readers confirm their own age instead.
   final bool? adultApproved;
+  final AdultVerification? adultVerification;
   final List<AccountBookmark> bookmarkPreview;
   final List<AccountHistoryPreview> historyPreview;
 
@@ -186,6 +190,7 @@ class AccountProfile {
     premiumDaysLeft: premiumDaysLeft,
     ageConfirmedAt: ageConfirmedAt,
     adultApproved: adultApproved,
+    adultVerification: adultVerification,
     bookmarkPreview: bookmarkPreview,
     historyPreview: historyPreview,
   );
@@ -199,6 +204,7 @@ class AccountProfile {
     premiumDaysLeft: premiumDaysLeft,
     ageConfirmedAt: value,
     adultApproved: adultApproved,
+    adultVerification: adultVerification,
     bookmarkPreview: bookmarkPreview,
     historyPreview: historyPreview,
   );

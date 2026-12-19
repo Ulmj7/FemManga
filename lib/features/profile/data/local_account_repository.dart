@@ -12,6 +12,7 @@ class LocalAccountRepository implements AccountRepository {
     required this.identity,
     this.local,
     this.readingAccess,
+    this.submitAdultVerification,
     DateTime Function()? now,
   }) : _now = now ?? DateTime.now {
     final raw = local?.feature(_key)['users'];
@@ -31,6 +32,7 @@ class LocalAccountRepository implements AccountRepository {
 
   /// The server's answer for this reader, or null when it could not be read.
   final Future<ReadingAccess?> Function()? readingAccess;
+  final Future<ReadingAccess> Function()? submitAdultVerification;
   final DateTime Function() _now;
   final Map<String, Map<String, dynamic>> _rows = {};
 
@@ -60,8 +62,8 @@ class LocalAccountRepository implements AccountRepository {
       premiumUntil: access?.until,
       premiumDaysLeft: access?.daysLeft ?? (isMock ? 0 : null),
       ageConfirmedAt: accountDate(row['ageConfirmedAt']),
-      // The server decides who is an adult, so there is nothing to confirm here.
       adultApproved: readingAccess == null ? null : access?.adult ?? false,
+      adultVerification: access?.verification,
       bookmarkPreview: saved.values.take(3).toList(),
     );
   }
@@ -88,8 +90,26 @@ class LocalAccountRepository implements AccountRepository {
   }
 
   @override
-  Future<AccountProfile> fetchProfile() async =>
-      _build(access: await readingAccess?.call());
+  Future<AccountProfile> fetchProfile() async {
+    final owner = identity().id;
+    final access = await readingAccess?.call();
+    return _build(access: identity().id == owner ? access : null);
+  }
+
+  @override
+  Future<AccountProfile> requestAdultVerification() async {
+    final submit = submitAdultVerification;
+    if (submit == null) {
+      throw const ApiFailure('18+ эрх хүсэх боломжгүй байна.');
+    }
+    final owner = identity().id;
+    final access = await submit();
+    if (identity().id != owner) {
+      throw const ApiFailure('Дахин нэвтэрнэ үү.', statusCode: 401);
+    }
+    return _build(access: access);
+  }
+
   @override
   Future<AccountIdentity> rename(String name) async {
     final clean = name.trim();

@@ -40,11 +40,13 @@ void main() {
       until: DateTime.parse('2027-02-28'),
       daysLeft: 70,
       adult: true,
+      verification: null,
     ));
     expect(await fetchReadingAccess(dio), (
       until: null,
       daysLeft: null,
       adult: false,
+      verification: null,
     ));
     expect((await fetchReadingAccess(dio))?.adult, isFalse);
     expect(await fetchReadingAccess(dio), isNull);
@@ -52,8 +54,8 @@ void main() {
 
   test('a dropped connection keeps the last 18+ answer and pass', () async {
     replies = [
-      (until: null, daysLeft: null, adult: false),
-      (until: until, daysLeft: 70, adult: true),
+      (until: null, daysLeft: null, adult: false, verification: null),
+      (until: until, daysLeft: 70, adult: true, verification: null),
       null,
     ];
     final repo = repository();
@@ -74,9 +76,9 @@ void main() {
 
   test('a changed approval asks for the titles to be reloaded', () async {
     replies = [
-      (until: null, daysLeft: null, adult: false),
-      (until: null, daysLeft: null, adult: false),
-      (until: null, daysLeft: null, adult: true),
+      (until: null, daysLeft: null, adult: false, verification: null),
+      (until: null, daysLeft: null, adult: false, verification: null),
+      (until: null, daysLeft: null, adult: true, verification: null),
     ];
     var reloads = 0;
     final account = AccountController(
@@ -96,7 +98,9 @@ void main() {
     testWidgets('profile shows Admin\'s answer ($approved) without a switch', (
       tester,
     ) async {
-      replies = [(until: null, daysLeft: null, adult: approved)];
+      replies = [
+        (until: null, daysLeft: null, adult: approved, verification: null),
+      ];
       final account = AccountController(repository())..bind('reader');
       addTearDown(account.dispose);
       await account.load();
@@ -126,4 +130,59 @@ void main() {
       );
     });
   }
+
+  testWidgets('reader submits a request and sees when it is declined', (
+    tester,
+  ) async {
+    var status = 'none';
+    final dio = Dio(BaseOptions(baseUrl: 'http://example.test/api/'))
+      ..httpClientAdapter = AuthAdapter((request) {
+        if (request.method == 'POST') {
+          expect(request.path, 'user/adult-verification');
+          status = 'pending';
+        } else {
+          expect(request.path, 'user/reading-access');
+        }
+        return authReply({
+          'status': 'none',
+          'adult': false,
+          'adultVerification': status,
+        });
+      });
+    addTearDown(dio.close);
+    final account = AccountController(
+      LocalAccountRepository(
+        identity: () => const AccountIdentity(id: 'reader', name: 'Saraa'),
+        readingAccess: () => fetchReadingAccess(dio),
+        submitAdultVerification: () => submitAdultVerification(dio),
+      ),
+    )..bind('reader');
+    addTearDown(account.dispose);
+    await tester.runAsync(account.load);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [accountControllerProvider.overrideWithValue(account)],
+        child: const MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(child: AccountDetailsPanel()),
+          ),
+        ),
+      ),
+    );
+    final button = find.byKey(const ValueKey('account-request-adult'));
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('account-send-adult-request')));
+    await tester.pumpAndSettle();
+    expect(status, 'pending');
+    expect(find.text('Хүсэлтийг админ хянаж байна.'), findsOneWidget);
+    expect(button, findsNothing);
+    expect(account.data?.adultApproved, isFalse);
+
+    status = 'declined';
+    await tester.runAsync(account.load);
+    await tester.pumpAndSettle();
+    expect(find.text('Админ хүсэлтээс татгалзсан.'), findsOneWidget);
+    expect(find.text('Дахин хүсэлт илгээх'), findsOneWidget);
+  });
 }

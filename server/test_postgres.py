@@ -214,6 +214,7 @@ class SchemaAndRolesTest(PostgresTest):
             (engine, "DROP TABLE series", "must be owner"),
             (viewer, "SELECT password_hash FROM users", "permission denied"),
             (viewer, "SELECT * FROM logins", "permission denied"),
+            (viewer, "SELECT * FROM adult_verification_requests", "permission denied"),
             (viewer, "INSERT INTO effect_prices VALUES ('x', 1)", "read-only transaction"),
         ]:
             with self.subTest(statement), self.assertRaisesRegex(DBAPIError, refusal):
@@ -262,7 +263,8 @@ class FailClosedTest(PostgresTest):
             self.assertIn("schema is at revision 0000_other", result.stderr)
         finally:
             with dbadmin.engine_for("migrator").begin() as connection:
-                connection.exec_driver_sql("UPDATE alembic_version SET version_num = '0001_baseline'")
+                connection.execute(text("UPDATE alembic_version SET version_num = :revision"),
+                                   {"revision": dbadmin.expected_revision()})
         self.assertEqual(client.get("/api/health").status_code, 200)
 
 
@@ -311,7 +313,7 @@ class ImportTest(PostgresTest):
         self.assert_target_empty()
         self.assertTrue(all(entry["match"] for entry in report["tables"].values()))
         self.assertEqual(report["media"]["problemCount"], 0)
-        self.assertEqual(len(report["tables"]), 12)
+        self.assertEqual(len(report["tables"]), 13)
 
         status, report = self.run_import(None, *self.execute_args())
         self.assertEqual((status, report["result"], report["committed"]), (0, "ok", True), report)

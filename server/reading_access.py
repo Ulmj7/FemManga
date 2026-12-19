@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import ForeignKey, func, or_, select
+from sqlalchemy import CheckConstraint, ForeignKey, func, or_, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from auth import admin_user, current_user, sees_adult, serialize
@@ -34,6 +34,19 @@ class ReadingPass(Base):
     months: Mapped[int]
     granted_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     created_at: Mapped[str]
+
+
+class AdultVerificationRequest(Base):
+    __tablename__ = "adult_verification_requests"
+    __table_args__ = (
+        CheckConstraint("status IN ('pending', 'approved', 'declined')",
+                        name="adult_verification_requests_status_check"),
+    )
+
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    id: Mapped[str] = mapped_column(unique=True)
+    status: Mapped[str]
+    requested_at: Mapped[str]
 
 
 
@@ -106,8 +119,12 @@ def pass_json(row, on):
             "createdAt": row.created_at}
 
 
-def user_json(user, passes, on):
-    return {**serialize(user), "access": summary(passes, on)}
+def user_json(user, passes, on, request):
+    result = {**serialize(user), "access": summary(passes, on)}
+    if request is not None:
+        result["adultRequest"] = {"id": request.id, "status": request.status,
+                                  "requestedAt": request.requested_at}
+    return result
 
 
 def passes_by_user(db, user_ids):
@@ -120,19 +137,24 @@ def passes_by_user(db, user_ids):
 
 @admin_router.get("")
 def list_users(q: str = Query("", max_length=100), offset: int = Query(0, ge=0),
-               limit: int = Query(50, ge=1, le=100)):
-    query = select(User)
+               limit: int = Query(50, ge=1, le=100), pendingAdult: bool = False):
+    query = select(User, AdultVerificationRequest).outerjoin(
+        AdultVerificationRequest, AdultVerificationRequest.user_id == User.id)
     term = q.strip().casefold()
     if term:
         pattern = "%" + term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         query = query.where(or_(User.name_key.like(pattern, escape="\\"),
                                 User.email.like(pattern, escape="\\")))
+    if pendingAdult:
+        query = query.where(AdultVerificationRequest.status == "pending")
+        query = query.order_by(AdultVerificationRequest.requested_at)
     with Session(engine) as db:
         total = db.scalar(select(func.count()).select_from(query.subquery()))
-        users = db.scalars(query.order_by(User.created_at.desc(), User.id).offset(offset).limit(limit)).all()
-        passes = passes_by_user(db, [user.id for user in users])
+        users = db.execute(query.order_by(User.created_at.desc(), User.id).offset(offset).limit(limit)).all()
+        passes = passes_by_user(db, [user.id for user, _ in users])
         on = today()
-        return {"total": total, "users": [user_json(user, passes[user.id], on) for user in users]}
+        return {"total": total,
+                "users": [user_json(user, passes[user.id], on, request) for user, request in users]}
 
 
 def user_detail(db, user_id):
@@ -141,7 +163,8 @@ def user_detail(db, user_id):
         raise HTTPException(404, "User not found.")
     passes = passes_by_user(db, [user.id])[user.id]
     on = today()
-    return {**user_json(user, passes, on),
+    request = db.get(AdultVerificationRequest, user.id)
+    return {**user_json(user, passes, on, request),
             "passes": [pass_json(row, on) for row in sorted(passes, key=lambda row: row.starts_on, reverse=True)]}
 
 
@@ -190,6 +213,7 @@ def grant_pass(user_id: UUID, body: PassInput, admin: User = Depends(admin_user)
 
 class AdultInput(BaseModel):
     adult: bool = Field(strict=True)
+    requestId: UUID | None = None
 
 
 @admin_router.put("/{user_id}/adult")
@@ -202,7 +226,19 @@ def set_adult(user_id: UUID, body: AdultInput):
             raise HTTPException(404, "User not found.")
         if user.role == "ADMIN":
             raise HTTPException(400, "Administrators always see 18+ manhwa.")
+        request = db.get(AdultVerificationRequest, user.id)
+        if body.requestId is not None and (
+            request is None or request.id != str(body.requestId) or request.status != "pending"
+        ):
+            raise HTTPException(409, "This request changed. Refresh to see the latest status.")
         user.adult = body.adult
+        if request is not None:
+            if body.adult:
+                request.status = "approved"
+            elif request.status == "pending":
+                request.status = "declined"
+            elif request.status == "approved":
+                db.delete(request)
         db.commit()
         return user_detail(db, user_id)
 
@@ -221,8 +257,41 @@ def revoke_pass(user_id: UUID, pass_id: UUID):
 @reader_router.get("/reading-access")
 def my_reading_access(user: User = Depends(current_user)):
     with Session(engine) as db:
-        if user.role == "ADMIN":
-            return {"status": "unlimited", "from": None, "until": None, "daysLeft": None,
-                    "freeChapters": FREE_CHAPTERS, "adult": True}
-        passes = passes_by_user(db, [user.id])[user.id]
-        return {**summary(passes, today()), "freeChapters": FREE_CHAPTERS, "adult": sees_adult(user)}
+        return reading_access_json(db, user)
+
+
+def reading_access_json(db, user):
+    if user.role == "ADMIN":
+        return {"status": "unlimited", "from": None, "until": None, "daysLeft": None,
+                "freeChapters": FREE_CHAPTERS, "adult": True, "adultVerification": "approved"}
+    passes = passes_by_user(db, [user.id])[user.id]
+    request = db.get(AdultVerificationRequest, user.id)
+    if user.adult:
+        status = "approved"
+    elif request is not None and request.status in ("pending", "declined"):
+        status = request.status
+    else:
+        status = "none"
+    return {**summary(passes, today()), "freeChapters": FREE_CHAPTERS,
+            "adult": sees_adult(user), "adultVerification": status}
+
+
+@reader_router.post("/adult-verification")
+def request_adult_verification(user: User = Depends(current_user)):
+    with Session(engine) as db:
+        begin_write(db)
+        reader = db.get(User, user.id)
+        if reader is None:
+            raise HTTPException(404, "User not found.")
+        if not sees_adult(reader):
+            request = db.get(AdultVerificationRequest, reader.id)
+            if request is None:
+                request = AdultVerificationRequest(user_id=reader.id)
+                db.add(request)
+            if request.status != "pending":
+                request.id = str(uuid4())
+                request.status = "pending"
+                request.requested_at = iso_now()
+        result = reading_access_json(db, reader)
+        db.commit()
+        return result

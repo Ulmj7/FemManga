@@ -211,4 +211,82 @@ void main() {
       );
     },
   );
+
+  for (final approve in [false, true]) {
+    testWidgets('admin reviews a pending request (approve: $approve)', (
+      tester,
+    ) async {
+      var status = 'pending';
+      var filtered = false;
+      Map<String, Object?> user() => {
+        'id': 'reader',
+        'name': 'Saraa',
+        'email': 'reader@example.test',
+        'role': 'USER',
+        'adult': status == 'approved',
+        'adultRequest': {
+          'id': 'current-request',
+          'status': status,
+          'requestedAt': '2026-12-19T00:00:00+00:00',
+        },
+        'createdAt': '2026-12-01T00:00:00+00:00',
+        'access': {'status': 'none'},
+      };
+      final dio = Dio(BaseOptions(baseUrl: 'http://example.test/api/'))
+        ..httpClientAdapter = AuthAdapter((request) {
+          switch ((request.method, request.path)) {
+            case ('GET', 'admin/users'):
+              filtered = request.queryParameters['pendingAdult'] == true;
+              final shown = !filtered || status == 'pending';
+              return authReply({
+                'total': shown ? 1 : 0,
+                'users': [if (shown) user()],
+              });
+            case ('GET', 'admin/users/reader'):
+              return authReply({...user(), 'passes': []});
+            case ('PUT', 'admin/users/reader/adult'):
+              expect(request.data, {
+                'adult': approve,
+                'requestId': 'current-request',
+              });
+              status = approve ? 'approved' : 'declined';
+              return authReply({...user(), 'passes': []});
+            default:
+              throw StateError('Unexpected ${request.method} ${request.path}');
+          }
+        });
+      addTearDown(dio.close);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AdminUsersPage(api: AdminApi(dio), accountId: 'admin'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Future<void> tap(Finder finder) async {
+        await tester.ensureVisible(finder);
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
+
+      await tap(find.text('18+ requests'));
+      expect(filtered, isTrue);
+      expect(find.text('1 pending request'), findsOneWidget);
+      await tap(find.text('Saraa'));
+      expect(find.text('18+ verification requested'), findsOneWidget);
+      if (approve) {
+        await tap(find.byKey(const ValueKey('admin-approve-adult-request')));
+        await tap(find.byKey(const ValueKey('admin-user-adult-confirm')));
+        expect(find.text('Can find and read 18+ manhwa.'), findsOneWidget);
+      } else {
+        await tap(find.byKey(const ValueKey('admin-decline-adult-request')));
+        expect(
+          find.text('The 18+ verification request was declined.'),
+          findsOneWidget,
+        );
+      }
+      await tap(find.byTooltip('Back'));
+      expect(find.text('No pending 18+ requests'), findsOneWidget);
+    });
+  }
 }

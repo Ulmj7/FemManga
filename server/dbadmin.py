@@ -41,7 +41,7 @@ ROLES = {
     "app": ("NOVELLE_DB_USER", "novelle_app", "NOVELLE_DB_PASSWORD_FILE"),
     "viewer": ("NOVELLE_DB_VIEWER_USER", "novelle_viewer", "NOVELLE_DB_VIEWER_PASSWORD_FILE"),
 }
-HIDDEN_FROM_VIEWER = ("users", "logins")
+HIDDEN_FROM_VIEWER = ("users", "logins", "adult_verification_requests")
 
 
 def role_name(role, env=os.environ):

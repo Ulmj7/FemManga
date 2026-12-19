@@ -61,14 +61,7 @@ class AccountController extends ChangeNotifier {
         throw const FormatException('Profile identity mismatch');
       }
       if (writes != _writes) return;
-      final previous = data;
-      data = next;
-      if (previous != null &&
-          (previous.ageConfirmedAt != next.ageConfirmedAt ||
-              previous.adultApproved != next.adultApproved ||
-              previous.premiumUntil != next.premiumUntil)) {
-        onAccessChanged?.call();
-      }
+      _replace(next);
     } catch (e) {
       if (!_disposed && epoch == _epoch) error = ApiFailure.from(e).message;
     } finally {
@@ -77,6 +70,17 @@ class AccountController extends ChangeNotifier {
         _load = null;
         _notify();
       }
+    }
+  }
+
+  void _replace(AccountProfile next) {
+    final previous = data;
+    data = next;
+    if (previous != null &&
+        (previous.ageConfirmedAt != next.ageConfirmedAt ||
+            previous.adultApproved != next.adultApproved ||
+            previous.premiumUntil != next.premiumUntil)) {
+      onAccessChanged?.call();
     }
   }
 
@@ -111,6 +115,20 @@ class AccountController extends ChangeNotifier {
     data = (data ?? AccountProfile(identity: identity)).withIdentity(identity);
     _notify();
   }
+
+  Future<void> requestAdultVerification() => _mutate((epoch, owner) async {
+    try {
+      final next = await repository.requestAdultVerification();
+      _check(epoch, owner);
+      if (next.identity.id != owner) {
+        throw const FormatException('Profile identity mismatch');
+      }
+      _writes++;
+      _replace(next);
+    } catch (error) {
+      throw ApiFailure.from(error);
+    }
+  });
 
   Future<void> rename(String name) => _mutate((epoch, owner) async {
     final clean = name.trim();

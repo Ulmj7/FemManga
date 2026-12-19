@@ -120,6 +120,7 @@ Future<void> bootstrap() async {
       ? LocalAccountRepository(
           local: state,
           readingAccess: () => fetchReadingAccess(auth.client),
+          submitAdultVerification: () => submitAdultVerification(auth.client),
           identity: () {
             final user = auth.user;
             if (user == null) {

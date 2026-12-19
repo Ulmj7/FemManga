@@ -38,6 +38,7 @@ typedef AdminAccess = ({
   String? until,
   int? daysLeft,
 });
+typedef AdminAdultRequest = ({String id, String status, String requestedAt});
 typedef AdminUser = ({
   String id,
   String name,
@@ -45,6 +46,7 @@ typedef AdminUser = ({
   String role,
   String createdAt,
   bool adult,
+  AdminAdultRequest? adultRequest,
   AdminAccess access,
 });
 typedef AdminPass = ({
@@ -60,6 +62,9 @@ typedef AdminUserDetail = ({AdminUser user, List<AdminPass> passes});
 
 AdminUser _user(Map<String, dynamic> row) {
   final access = apiObject(row['access']);
+  final request = row['adultRequest'] == null
+      ? null
+      : apiObject(row['adultRequest']);
   return (
     id: apiString(row, 'id'),
     name: apiString(row, 'name'),
@@ -67,6 +72,13 @@ AdminUser _user(Map<String, dynamic> row) {
     role: apiString(row, 'role'),
     createdAt: apiString(row, 'createdAt'),
     adult: row['adult'] == true,
+    adultRequest: request == null
+        ? null
+        : (
+            id: apiString(request, 'id'),
+            status: apiString(request, 'status'),
+            requestedAt: apiString(request, 'requestedAt'),
+          ),
     access: (
       status: apiString(access, 'status'),
       from: apiOptionalString(access['from']),
@@ -346,6 +358,7 @@ class AdminApi {
     String accountId, {
     String query = '',
     int offset = 0,
+    bool pendingAdult = false,
   }) async {
     final row = apiObject(
       await _send(
@@ -356,6 +369,7 @@ class AdminApi {
         query: {
           if (query.trim().isNotEmpty) 'q': query.trim(),
           if (offset > 0) 'offset': offset,
+          if (pendingAdult) 'pendingAdult': true,
         },
       ),
     );
@@ -392,9 +406,11 @@ class AdminApi {
     required String userId,
     required bool adult,
     required String accountId,
+    String? requestId,
   }) async => _userDetail(
     await _send('PUT', 'admin/users/${Uri.encodeComponent(userId)}/adult', {
       'adult': adult,
+      'requestId': ?requestId,
     }, accountId),
   );
 

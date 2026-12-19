@@ -63,6 +63,7 @@ class _AdminUsersPageState extends State<AdminUsersPage> {
   List<AdminUser> _users = const [];
   int _total = 0;
   bool _loading = true;
+  bool _pendingAdult = false;
   String? _error;
   int _request = 0;
 
@@ -91,6 +92,7 @@ class _AdminUsersPageState extends State<AdminUsersPage> {
         widget.accountId,
         query: _search.text,
         offset: more ? _users.length : 0,
+        pendingAdult: _pendingAdult,
       );
       if (!mounted || request != _request) return;
       setState(() {
@@ -155,23 +157,50 @@ class _AdminUsersPageState extends State<AdminUsersPage> {
                 ),
               ),
               const SizedBox(height: 8),
-              Text(
-                'Without access, readers get the first 3 chapters of each '
-                'manhwa. Access covers whole months in Ulaanbaatar time.',
-                style: Theme.of(context).textTheme.bodySmall,
+              Align(
+                alignment: Alignment.centerLeft,
+                child: FilterChip(
+                  key: const ValueKey('admin-pending-adult'),
+                  label: const Text('18+ requests'),
+                  selected: _pendingAdult,
+                  onSelected: (selected) {
+                    setState(() {
+                      _pendingAdult = selected;
+                      _users = const [];
+                      _total = 0;
+                    });
+                    _load();
+                  },
+                ),
               ),
+              if (!_pendingAdult)
+                Text(
+                  'Without access, readers get the first 3 chapters of each '
+                  'manhwa. Access covers whole months in Ulaanbaatar time.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
               if (_loading) const LinearProgressIndicator(),
               if (_error case final error?) ListTile(title: Text(error)),
               if (!_loading && _error == null)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(
-                    _total == 1 ? '1 user' : '$_total users',
+                    _pendingAdult
+                        ? (_total == 1
+                              ? '1 pending request'
+                              : '$_total pending requests')
+                        : (_total == 1 ? '1 user' : '$_total users'),
                     style: Theme.of(context).textTheme.labelLarge,
                   ),
                 ),
               if (!_loading && _error == null && _users.isEmpty)
-                const ListTile(title: Text('No users found')),
+                ListTile(
+                  title: Text(
+                    _pendingAdult
+                        ? 'No pending 18+ requests'
+                        : 'No users found',
+                  ),
+                ),
               for (final user in _users)
                 ListTile(
                   leading: Icon(
@@ -184,6 +213,7 @@ class _AdminUsersPageState extends State<AdminUsersPage> {
                   title: Text(user.name),
                   subtitle: Text(
                     '${user.email}\n${_accessLabel(user)}'
+                    '${user.adultRequest?.status == 'pending' ? ' · 18+ request pending' : ''}'
                     '${user.adult && user.role != 'ADMIN' ? ' · 18+ approved' : ''}',
                   ),
                   isThreeLine: true,
@@ -257,7 +287,11 @@ class _AdminUserPageState extends State<AdminUserPage> {
     }
   }
 
-  Future<void> _setAdult(AdminUser user, bool adult) async {
+  Future<void> _setAdult(
+    AdminUser user,
+    bool adult, {
+    String? requestId,
+  }) async {
     if (adult) {
       final confirmed = await showDialog<bool>(
         context: context,
@@ -288,10 +322,12 @@ class _AdminUserPageState extends State<AdminUserPage> {
         userId: widget.userId,
         adult: adult,
         accountId: widget.accountId,
+        requestId: requestId,
       );
       if (mounted) setState(() => _detail = Future.value(updated));
     } catch (error) {
       if (mounted) {
+        if (error is ApiFailure && error.isConflict) _reload();
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(_message(error))));
       }
@@ -387,23 +423,58 @@ class _AdminUserPageState extends State<AdminUserPage> {
                     ),
                   ),
                 const SizedBox(height: 8),
-                SwitchListTile(
-                  key: const ValueKey('admin-user-adult'),
-                  contentPadding: EdgeInsets.zero,
-                  secondary: const Icon(Icons.eighteen_up_rating_outlined),
-                  title: const Text('Adult (18+)'),
-                  subtitle: Text(
-                    user.role == 'ADMIN'
-                        ? 'Administrators always see 18+ manhwa.'
-                        : user.adult
-                        ? 'Can find and read 18+ manhwa.'
-                        : 'Treated as a child: 18+ manhwa stays hidden.',
+                if (user.adultRequest case final request?
+                    when request.status == 'pending') ...[
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.eighteen_up_rating_outlined),
+                    title: const Text('18+ verification requested'),
+                    subtitle: Text(
+                      'Requested ${request.requestedAt.split('T').first}',
+                    ),
                   ),
-                  value: user.adult,
-                  onChanged: user.role == 'ADMIN' || _busy
-                      ? null
-                      : (value) => _setAdult(user, value),
-                ),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      FilledButton(
+                        key: const ValueKey('admin-approve-adult-request'),
+                        onPressed: _busy
+                            ? null
+                            : () =>
+                                  _setAdult(user, true, requestId: request.id),
+                        child: const Text('Approve'),
+                      ),
+                      OutlinedButton(
+                        key: const ValueKey('admin-decline-adult-request'),
+                        onPressed: _busy
+                            ? null
+                            : () =>
+                                  _setAdult(user, false, requestId: request.id),
+                        child: const Text('Decline'),
+                      ),
+                    ],
+                  ),
+                ] else
+                  SwitchListTile(
+                    key: const ValueKey('admin-user-adult'),
+                    contentPadding: EdgeInsets.zero,
+                    secondary: const Icon(Icons.eighteen_up_rating_outlined),
+                    title: const Text('Adult (18+)'),
+                    subtitle: Text(
+                      user.role == 'ADMIN'
+                          ? 'Administrators always see 18+ manhwa.'
+                          : user.adult
+                          ? 'Can find and read 18+ manhwa.'
+                          : user.adultRequest?.status == 'declined'
+                          ? 'The 18+ verification request was declined.'
+                          : 'Treated as a child: 18+ manhwa stays hidden.',
+                    ),
+                    value: user.adult,
+                    onChanged: user.role == 'ADMIN' || _busy
+                        ? null
+                        : (value) => _setAdult(user, value),
+                  ),
                 const Divider(height: 32),
                 Text(
                   'Access periods',

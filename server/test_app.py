@@ -395,7 +395,7 @@ class LanApiTest(unittest.TestCase):
             self.assertEqual(client.get("/api/user/reading-access").status_code, 401)
             self.assertEqual(client.get("/api/user/reading-access", headers=reader).json(), {
                 "status": "none", "from": None, "until": None, "daysLeft": None, "freeChapters": 3,
-                "adult": False,
+                "adult": False, "adultVerification": "none",
             })
             self.assertEqual(client.get("/api/user/reading-access", headers=admin).json()["status"], "unlimited")
 
@@ -571,6 +571,28 @@ class LanApiTest(unittest.TestCase):
 
             users = "/api/admin/users"
             approve = f"{users}/{grown_id}/adult"
+            submit = "/api/user/adult-verification"
+            self.assertEqual(client.post(submit).status_code, 401)
+            self.assertEqual(client.post(submit, headers=grown).json()["adultVerification"], "pending")
+            self.assertEqual(client.get(users, params={"pendingAdult": True}, headers=grown).status_code, 403)
+            pending = client.get(users, params={"pendingAdult": True}, headers=admin).json()
+            self.assertEqual([row["id"] for row in pending["users"]], [grown_id])
+            first_id = pending["users"][0]["adultRequest"]["id"]
+            self.assertEqual(client.post(submit, headers=grown).json()["adultVerification"], "pending")
+            self.assertEqual(client.get(f"{users}/{grown_id}", headers=admin).json()["adultRequest"]["id"],
+                             first_id)
+            self.assertEqual(sees(grown), nothing)
+            declined = client.put(approve, json={"adult": False, "requestId": first_id}, headers=admin)
+            self.assertEqual(declined.json()["adultRequest"]["status"], "declined")
+            self.assertEqual(client.get("/api/user/reading-access", headers=grown).json()["adultVerification"],
+                             "declined")
+            self.assertEqual(client.get(users, params={"pendingAdult": True}, headers=admin).json()["total"], 0)
+            self.assertEqual(sees(grown), nothing)
+            self.assertEqual(client.post(submit, headers=grown).json()["adultVerification"], "pending")
+            request_id = client.get(f"{users}/{grown_id}", headers=admin).json()["adultRequest"]["id"]
+            self.assertNotEqual(request_id, first_id)
+            self.assertEqual(client.put(approve, json={"adult": True, "requestId": first_id},
+                                        headers=admin).status_code, 409)
             self.assertEqual(client.put(approve, json={"adult": True}, headers=grown).status_code, 403)
             self.assertEqual(client.put(f"{users}/{uuid4()}/adult", json={"adult": True},
                                         headers=admin).status_code, 404)
@@ -578,8 +600,10 @@ class LanApiTest(unittest.TestCase):
             admin_id = signed_in["user"]["id"]
             self.assertEqual(client.put(f"{users}/{admin_id}/adult", json={"adult": False},
                                         headers=admin).status_code, 400)
-            approved = client.put(approve, json={"adult": True}, headers=admin)
+            approved = client.put(approve, json={"adult": True, "requestId": request_id}, headers=admin)
             self.assertEqual((approved.status_code, approved.json()["adult"]), (200, True))
+            self.assertEqual(approved.json()["adultRequest"]["status"], "approved")
+            self.assertEqual(client.post(submit, headers=grown).json()["adultVerification"], "approved")
             self.assertEqual(client.get(f"{users}/{grown_id}", headers=admin).json()["adult"], True)
             self.assertEqual(client.get(f"{users}/{child_id}", headers=admin).json()["adult"], False)
             self.assertEqual(client.get("/api/auth/mobile/me", headers=grown).json()["adult"], True)
@@ -593,6 +617,8 @@ class LanApiTest(unittest.TestCase):
                                          headers=child).status_code, 404)
 
             self.assertEqual(client.put(approve, json={"adult": False}, headers=admin).json()["adult"], False)
+            self.assertEqual(client.get("/api/user/reading-access", headers=grown).json()["adultVerification"],
+                             "none")
             self.assertEqual(sees(grown), nothing)
 
             edit = f"/api/admin/series/{adult_id}"

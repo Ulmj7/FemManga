@@ -81,6 +81,43 @@ class AccountDetailsPanel extends ConsumerWidget {
     }
   }
 
+  Future<void> _requestAdultAccess(
+    BuildContext context,
+    AccountController account,
+  ) async {
+    final epoch = account.epoch;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('18+ эрх хүсэх'),
+        content: const Text('Та 18 нас хүрсэн бол хүсэлтээ админд илгээнэ үү.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Болих'),
+          ),
+          FilledButton(
+            key: const ValueKey('account-send-adult-request'),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Би 18 нас хүрсэн, хүсэлт илгээх'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted || account.epoch != epoch) {
+      return;
+    }
+    try {
+      await account.requestAdultVerification();
+    } catch (error) {
+      if (context.mounted && account.epoch == epoch) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(ApiFailure.from(error).message)));
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final account = ref.watch(accountControllerProvider);
@@ -149,19 +186,52 @@ class AccountDetailsPanel extends ConsumerWidget {
                       ),
                     ),
                   ),
-                if (data.adultApproved case final approved?)
+                if (data.adultApproved case final approved?) ...[
                   ListTile(
                     key: const ValueKey('account-adult-status'),
                     contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.eighteen_up_rating_outlined),
                     title: const Text('18+ манхва'),
+                    trailing:
+                        data.adultVerification == AdultVerification.pending
+                        ? IconButton(
+                            tooltip: 'Төлөв шинэчлэх',
+                            onPressed: account.loading || account.busy
+                                ? null
+                                : account.load,
+                            icon: const Icon(Icons.refresh),
+                          )
+                        : null,
                     subtitle: Text(
                       approved
                           ? 'Насанд хүрсэн гэж админ баталгаажуулсан.'
-                          : 'Админ баталгаажуулаагүй тул харагдахгүй.',
+                          : switch (data.adultVerification) {
+                              AdultVerification.pending =>
+                                'Хүсэлтийг админ хянаж байна.',
+                              AdultVerification.declined =>
+                                'Админ хүсэлтээс татгалзсан.',
+                              _ => 'Админ баталгаажуулаагүй тул харагдахгүй.',
+                            },
                     ),
-                  )
-                else if (showAgeControls)
+                  ),
+                  if (!approved &&
+                      (data.adultVerification == AdultVerification.none ||
+                          data.adultVerification == AdultVerification.declined))
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: OutlinedButton(
+                        key: const ValueKey('account-request-adult'),
+                        onPressed: account.busy
+                            ? null
+                            : () => _requestAdultAccess(context, account),
+                        child: Text(
+                          data.adultVerification == AdultVerification.declined
+                              ? 'Дахин хүсэлт илгээх'
+                              : '18+ эрх хүсэх',
+                        ),
+                      ),
+                    ),
+                ] else if (showAgeControls)
                   SwitchListTile(
                     key: const ValueKey('account-age-switch'),
                     contentPadding: EdgeInsets.zero,

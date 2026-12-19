@@ -14,6 +14,11 @@ Dio createAvatarUploadClient() => Dio(
 );
 
 class ApiAccountRepository implements AccountRepository {
+  @override
+  Future<AccountProfile> requestAdultVerification() async {
+    throw const ApiFailure('18+ эрх хүсэх боломжгүй байна.');
+  }
+
   ApiAccountRepository({
     required this.client,
     required this.uploadClient,
